@@ -24,7 +24,7 @@ These come from looking at what Apple Mail, Mimestream, Spark, Airmail, MailMate
 
 **Design** (tokens in `Sources/VeeryMail/Views/Theme.swift`; review mockups in `docs/design/`)
 - An editorial look: ink-blue navigation, a slightly lighter inbox, and a warm paper reader with a copper accent. Light and dark appearances, plus a dim reader for dark rooms (Settings → General).
-- **Top row**: Search / command field (⌘K) and New Message on the left; Reply, Reply All, Forward, Archive, Snooze, Flag, Read and Trash on the right. With several rows selected it shows "N selected", because the actions then apply to all of them.
+- **Top row**: the sidebar button and Settings on the left, the Mail / Contacts / Calendar switch in the centre, and New Message, Reply, Forward, Archive, Trash and the search field on the right. Snooze, Flag, Reply All and the rest are in the Message menu, the right-click menu and on single keys. With several rows selected the list header shows "N selected".
 - **Sidebar**, borrowing ideas from weather apps such as Acme Weather and Dark Sky:
   - **Inbox summary card** (hide it under Settings → Summary Card): the unread count as a large numeral, the number of new messages in the last 7 days with the change from the 7 days before ("▲ 12%"), and a bar for each day this week beside the same weekday last week, with today in copper. Hover a day for exact numbers. Counts come from one request of server totals, so no mail is downloaded for them.
   - A visible switch for new-mail alerts.
@@ -105,12 +105,18 @@ open "build/Veery Mail.app" --args -demo YES
 - Smart views: **Unread** and **Flagged**.
 - **⌘K command palette**: fuzzy-match any action, mailbox or "Move to…", or start a search.
 
-**Search** (runs on Fastmail's servers and covers all mail except Trash and Spam)
+**Search** (runs on Fastmail's servers)
+- The search field is at the right of the toolbar: ⌘F or `/` puts the cursor there. Results update as you type; Return also saves the search to Recent Searches; Esc goes back to where you were.
+- Searches all mail except Trash and Spam by default. Above the results: the query as removable chips, an **All Mail / this mailbox** switch, a **Trash & Spam** checkbox and Search Tips.
+- Suggestions as you type: recent searches, people from your contacts and mail (From, To, or either), folders, and filters such as Has attachment, Unread, Last 7 days and Larger than 5 MB.
+- Results highlight the matching words in the subject and in an excerpt from wherever they appear in the message (Fastmail's SearchSnippet), and show which folders each result is in. Fastmail also searches inside attachments.
 
 ```
 from:alice to:bob cc:carol subject:"q3 plan" body:invoice
 has:attachment is:unread is:read is:flagged in:archive
-after:2026-01-01 before:2026-02-01 newer_than:7d older_than:1y
+after:2026-01-01 before:today newer_than:7d older_than:1y
+larger:5M smaller:100K is:answered bcc:me@example.com in:anywhere
+-word -from:news@example.com     from:ann OR from:bob     "exact phrase"
 ```
 
 **Writing**
@@ -152,7 +158,8 @@ after:2026-01-01 before:2026-02-01 newer_than:7d older_than:1y
 | `#` or ⌫ | Trash | `S` | Flag |
 | `!` | Spam | `U` | Toggle read |
 | `H` | Snooze until tomorrow | `I` | Move to Inbox |
-| `/` or ⌘K | Command palette | Esc | Clear selection |
+| ⌘F or `/` | Search mail | ⌘K | Command palette |
+| Esc | Clear search or selection | | |
 | ⌘↩ | Send | ⌘Z | Undo (after an action or send) |
 | ⌘S | Save draft and close | ⌥⌘⌫ | Delete permanently (asks first) |
 | ⌥⌘Y | Summarize with AI | ⌥⌘D | Draft reply with AI (compose) |

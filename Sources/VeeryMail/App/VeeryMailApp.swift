@@ -164,6 +164,12 @@ struct MailCommands: Commands {
             .keyboardShortcut("0")
             Divider()
         }
+        // ⌘F goes to the mail search field; in a compose window it finds text in the message.
+        CommandGroup(after: .pasteboard) {
+            Divider()
+            Button("Search Mail") { SearchFocus.begin(store) }
+                .keyboardShortcut("f")
+        }
         CommandGroup(after: .sidebar) {
             Button("Command Palette…") { store.showCommandPalette = true }
                 .keyboardShortcut("k")

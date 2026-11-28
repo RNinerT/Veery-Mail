@@ -37,7 +37,7 @@ enum ListKeys {
         case "u", "U": store.toggleRead()
         case "i": store.moveToInbox()
         case "h": if let tomorrow = SnoozePresets.options().dropFirst().first { store.snooze(until: tomorrow.date) }
-        case "/": store.showCommandPalette = true
+        case "/": SearchFocus.begin(store)
         default: return .ignored
         }
         return .handled

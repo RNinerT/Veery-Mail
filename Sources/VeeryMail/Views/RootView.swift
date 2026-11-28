@@ -724,3 +724,31 @@ struct SearchSuggestionsList: View {
         }
     }
 }
+
+/// Puts the cursor in the toolbar's search field (⌘F, /). In a window without one (a compose
+/// window) ⌘F opens the text find bar instead.
+@MainActor
+enum SearchFocus {
+    static func begin(_ store: MailStore) {
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
+        if let item = searchItem(in: window) {
+            item.beginSearchInteraction()
+            return
+        }
+        if window.identifier?.rawValue.contains("compose") == true || window.firstResponder is NSTextView {
+            let finder = NSMenuItem()
+            finder.tag = NSTextFinder.Action.showFindInterface.rawValue
+            NSApp.sendAction(#selector(NSResponder.performTextFinderAction(_:)), to: nil, from: finder)
+            return
+        }
+        // Contacts or Calendar showing: switch to Mail, then focus its search field.
+        store.workspace = .mail
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            if let window = NSApp.keyWindow ?? NSApp.mainWindow { searchItem(in: window)?.beginSearchInteraction() }
+        }
+    }
+
+    private static func searchItem(in window: NSWindow) -> NSSearchToolbarItem? {
+        window.toolbar?.items.lazy.compactMap { $0 as? NSSearchToolbarItem }.first
+    }
+}
