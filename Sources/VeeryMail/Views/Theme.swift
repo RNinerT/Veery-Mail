@@ -145,6 +145,15 @@ extension View {
     func veeryTheme(_ appearance: String) -> some View {
         self.tint(Theme.accent)
             .preferredColorScheme(Theme.scheme(for: appearance))
+            // Native popups (search suggestions, menus) follow the app's appearance, not the
+            // window's, so set it too; otherwise a dark window can get a light dropdown.
+            .onChange(of: appearance, initial: true) { _, value in
+                switch Theme.scheme(for: value) {
+                case .dark?: NSApp.appearance = NSAppearance(named: .darkAqua)
+                case .light?: NSApp.appearance = NSAppearance(named: .aqua)
+                default: NSApp.appearance = nil
+                }
+            }
     }
 
     /// Filled copper button.
