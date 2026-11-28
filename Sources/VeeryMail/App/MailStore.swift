@@ -512,7 +512,7 @@ final class MailStore {
         case .mailbox(let id): return mailbox(id: id)?.name ?? "Mail"
         case .flagged: return "Flagged"
         case .unread: return "Unread"
-        case .search: return "Search Results"
+        case .search: return "Search"
         case .linkedMessage: return "Conversation"
         }
     }

@@ -710,16 +710,13 @@ struct SearchSuggestionsList: View {
     private func rows(_ items: [SearchSuggestion], text: String) -> some View {
         ForEach(items) { item in
             let completion = item.fullQuery ?? SearchSuggester.apply(item.replacement ?? "", to: text)
+            // System label colours, so the text reads well in the dropdown's own appearance.
             Label {
-                HStack(spacing: 6) {
-                    Text(item.title)
-                    if let detail = item.detail {
-                        Text(detail).foregroundStyle(.secondary)
-                    }
-                }
+                Text(item.title).foregroundStyle(Color(nsColor: .labelColor)).lineLimit(1)
             } icon: {
-                Image(systemName: item.symbol)
+                Image(systemName: item.symbol).foregroundStyle(Color(nsColor: .secondaryLabelColor))
             }
+            .help(item.detail ?? item.title)
             .searchCompletion(completion)
         }
     }
