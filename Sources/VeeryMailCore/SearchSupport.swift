@@ -186,7 +186,8 @@ public enum SearchSuggester {
         case "with": label = "From or to"
         default: label = "From"
         }
-        let name = p.name?.isEmpty == false ? p.name! : p.email
+        // Relay-rewritten names ("Jane - jane at example.com") are shown cleaned up, as in the list.
+        let name = p.name?.isEmpty == false ? p.cleaned.name : p.email
         return SearchSuggestion(kind: .person, title: "\(label): \(name)", detail: p.name == nil ? nil : p.email,
                                 symbol: key == "to" ? "paperplane" : (key == "with" ? "arrow.left.arrow.right" : "person"),
                                 replacement: "\(key):\(p.email)", fullQuery: nil)
