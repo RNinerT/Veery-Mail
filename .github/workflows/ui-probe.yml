@@ -3,6 +3,8 @@
 name: UI probe
 on:
   workflow_dispatch:
+  push:
+    branches: ["claude/search-*"]
 jobs:
   probe:
     runs-on: macos-15
@@ -19,11 +21,13 @@ jobs:
           swiftc -O scripts/ui-probe/click.swift -o click
           shot() { sleep 1.2; screencapture -x "probe-$1.png"; }
           shot 0-start
-          ./click 360 226; shot 1-imani
-          ./click 360 356; shot 2-mateo
-          ./click 540 244 0 0 1.5; shot 3-imani-preview-right-after-resting
-          ./click 540 373 0 0 1.5; shot 4-mateo-preview-right-after-resting
-          ./click 470 290 0 0 1.5; shot 5-shelf-hover-shows-actions-over-date
+          swiftc -O scripts/ui-probe/keys.swift -o keys
+          ./click 360 226; shot 1-open-imani
+          ./keys cmd-f; sleep 0.5; ./keys type "budget"; sleep 0.6; shot 2-typed-suggestions
+          ./keys return; shot 3-results
+          ./keys type " has:attachment"; ./keys return; shot 4-with-filter-chip
+          ./keys escape; ./keys escape; shot 5-cleared
+          ./keys cmd-f; ./keys type "ima"; sleep 1; shot 6-person-suggestions
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -38,18 +38,21 @@ struct WorkspaceView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // One layout for every workspace: navigation on the left (the system sidebar button,
+        // then Settings), the workspace switch in the centre, actions and search on the right.
         .toolbar {
             ToolbarItem(placement: .navigation) {
-                HStack(spacing: 10) {
-                    SettingsLink { Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly) }
-                        .help("Settings")
-                    Picker("Workspace", selection: $store.workspace) {
-                        ForEach(MailWorkspace.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                SettingsLink { Label("Settings", systemImage: "gearshape") }
+                    .help("Settings (⌘,)")
+            }
+            ToolbarItem(placement: .principal) {
+                Picker("Workspace", selection: $store.workspace) {
+                    ForEach(MailWorkspace.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help("Switch between Mail, Contacts and Calendar")
             }
             if store.workspace == .mail {
                 mailToolbar
@@ -78,57 +81,25 @@ struct WorkspaceView: View {
         }
     }
 
+    /// Compose, then the actions for the open conversation (or every selected row). Snooze,
+    /// Flag, Reply All and the rest stay in the Message menu, the right-click menu and on keys.
     @ToolbarContentBuilder
     private var mailToolbar: some ToolbarContent {
-        ToolbarItem {
-            let sidebarHidden = mailColumns == .doubleColumn || mailColumns == .detailOnly
-            let title = sidebarHidden ? "Show Mail Sidebar" : "Hide Mail Sidebar"
-            Button {
-                mailColumns = sidebarHidden ? .all : .doubleColumn
-            } label: {
-                Label(title, systemImage: "sidebar.left")
-            }
-            .help(title)
-        }
-        ToolbarItem { CommandBarButton() }
-        ToolbarItem {
+        ToolbarItem(placement: .primaryAction) {
             Button { store.compose() } label: { Label("New Message", systemImage: "square.and.pencil") }
-                .help("New Message (C)")
+                .help("New Message (⌘N)")
         }
-        ToolbarItem { Spacer() }
-        ToolbarItem {
-            // Says what the actions apply to when it isn't simply the open conversation.
-            if store.selection.count > 1 {
-                Text("\(store.selection.count) selected")
-                    .font(Theme.Typeface.meta.weight(.semibold))
-                    .foregroundStyle(Theme.accent)
-                    .accessibilityLabel("Actions apply to \(store.selection.count) selected conversations")
-            }
-        }
-        // Reply, Archive and the rest act on the selection: the open conversation, or every selected row.
-        ToolbarItemGroup {
+        ToolbarItemGroup(placement: .primaryAction) {
             let none = store.selection.isEmpty
             let single = store.selection.count == 1
-            Button { store.reply(all: false) } label: {
-                Label("Reply", systemImage: "arrowshape.turn.up.left").labelStyle(.titleAndIcon)
-            }
-            .help("Reply (R)")
-            .disabled(!single || store.thread.isEmpty)
+            Button { store.reply(all: false) } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
+                .help("Reply (R) · Reply All (A)")
+                .disabled(!single || store.thread.isEmpty)
             Button { store.forward() } label: { Label("Forward", systemImage: "arrowshape.turn.up.right") }
                 .help("Forward (F)")
                 .disabled(!single || store.thread.isEmpty)
             Button { store.archive() } label: { Label("Archive", systemImage: "archivebox") }
                 .help("Archive (E)")
-                .disabled(none)
-            Menu {
-                ForEach(SnoozePresets.options(), id: \.name) { option in
-                    Button(option.name) { store.snooze(until: option.date) }
-                }
-            } label: { Label("Snooze", systemImage: "clock") }
-                .help("Snooze (H = tomorrow)")
-                .disabled(none)
-            Button { store.toggleFlag() } label: { Label("Flag", systemImage: "flag") }
-                .help("Flag (S)")
                 .disabled(none)
             if store.source == .mailbox(store.mailbox(role: "trash")?.id ?? "-") {
                 Button { store.requestPermanentDelete() } label: {
@@ -148,6 +119,7 @@ struct WorkspaceView: View {
 struct MainView: View {
     @Environment(MailStore.self) private var store
     @Binding var columns: NavigationSplitViewVisibility
+    @State private var searchTask: Task<Void, Never>?
 
     var body: some View {
         @Bindable var store = store
@@ -161,7 +133,28 @@ struct MainView: View {
         } detail: {
             ReaderView()
         }
-        .toolbar(removing: .sidebarToggle)
+        // Search: the standard Mac toolbar search field (⌘F), across all mail by default.
+        // Results update as you type; Return also saves it to recent searches; Esc clears.
+        .searchable(text: $store.searchText, placement: .toolbar, prompt: "Search all mail")
+        .searchSuggestions { SearchSuggestionsList() }
+        .onSubmit(of: .search) {
+            searchTask?.cancel()
+            store.runSearch(store.searchText, record: true)
+        }
+        .onChange(of: store.searchText) { _, text in
+            searchTask?.cancel()
+            let trimmed = text.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty {
+                if case .search = store.source { store.clearSearch() }
+                return
+            }
+            if case .search(let current) = store.source, current == trimmed { return }
+            searchTask = Task {
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                guard !Task.isCancelled else { return }
+                store.runSearch(text)
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             store.refreshIfStale()
         }
@@ -693,5 +686,41 @@ struct SidebarRow: View {
         .accessibilityLabel(count > 0 ? "\(title), \(count)" : title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityHint(isDropTarget ? "Drop to move here" : "")
+    }
+}
+
+/// Suggestions under the search field: recent searches, people, folders and filters.
+/// Choosing one completes the word being typed (e.g. "ima" → "from:imani@example.com").
+struct SearchSuggestionsList: View {
+    @Environment(MailStore.self) private var store
+
+    var body: some View {
+        let text = store.searchText
+        let boxes = store.mailboxTree.map { SearchSuggester.MailboxRef(name: $0.mailbox.name, role: $0.mailbox.role) }
+        let items = SearchSuggester.suggestions(for: text, people: store.knownAddresses, mailboxes: boxes,
+                                                recents: store.recentSearches)
+        if text.trimmingCharacters(in: .whitespaces).isEmpty && !items.isEmpty {
+            Section("Recent Searches") { rows(items, text: text) }
+        } else {
+            rows(items, text: text)
+        }
+    }
+
+    @ViewBuilder
+    private func rows(_ items: [SearchSuggestion], text: String) -> some View {
+        ForEach(items) { item in
+            let completion = item.fullQuery ?? SearchSuggester.apply(item.replacement ?? "", to: text)
+            Label {
+                HStack(spacing: 6) {
+                    Text(item.title)
+                    if let detail = item.detail {
+                        Text(detail).foregroundStyle(.secondary)
+                    }
+                }
+            } icon: {
+                Image(systemName: item.symbol)
+            }
+            .searchCompletion(completion)
+        }
     }
 }

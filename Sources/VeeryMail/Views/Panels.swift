@@ -63,8 +63,7 @@ struct CommandPalette: View {
         var results = q.isEmpty ? Array(commands.prefix(12)) : commands.filter { Self.fuzzy(q, $0.title) }
         if !q.isEmpty {
             let search = Command(title: "Search mail for “\(q)”", icon: "magnifyingglass", shortcut: "") {
-                store.searchText = q
-                store.source = .search(q)
+                store.runSearch(q, record: true)
             }
             // A query with operators (from:, is:unread …) is clearly a search, so it goes first.
             if q.contains(":") { results.insert(search, at: 0) } else { results.append(search) }

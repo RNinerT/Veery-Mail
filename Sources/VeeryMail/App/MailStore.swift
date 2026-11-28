@@ -100,6 +100,12 @@ final class MailStore {
     var showCommandPalette = false
     var showMaskedEmail = false
     var searchText = ""
+    /// Where the user was before searching: Esc returns there, and "this mailbox" scope uses it.
+    var searchOrigin: ListSource?
+    /// Limit search to the mailbox the search started from (default: all mail).
+    var searchInCurrentMailbox = false
+    /// Highlighted subject/body excerpts for the current search results, by email id.
+    var searchSnippets: [String: SearchSnippet] = [:]
     var workspace = MailWorkspace.mail
     var newContact: ContactDraft?
     var newEvent: EventDraft?
@@ -506,7 +512,7 @@ final class MailStore {
         case .mailbox(let id): return mailbox(id: id)?.name ?? "Mail"
         case .flagged: return "Flagged"
         case .unread: return "Unread"
-        case .search(let q): return "Search: \(q)"
+        case .search: return "Search Results"
         case .linkedMessage: return "Conversation"
         }
     }
@@ -547,6 +553,13 @@ final class MailStore {
     // MARK: List loading
 
     private func sourceChanged() {
+        if case .search = source {} else {
+            // Leaving search (e.g. clicking a mailbox) empties the search field.
+            searchSnippets = [:]
+            if !searchText.isEmpty { searchText = "" }
+            searchOrigin = nil
+            searchInCurrentMailbox = false
+        }
         selection = []
         openedRowId = nil
         thread = []
@@ -560,6 +573,9 @@ final class MailStore {
                 messages = demoMessages.filter {
                     (($0.from ?? []) + ($0.to ?? [])).contains { emails.contains($0.email.lowercased()) }
                 }
+            } else if case .search(let query) = source {
+                (messages, searchSnippets) = Self.demoSearch(query, in: demoMessages)
+                totalInSource = messages.count
             } else {
                 messages = currentMailboxId == mailbox(role: "inbox")?.id ? demoMessages : []
             }
@@ -590,7 +606,7 @@ final class MailStore {
         case .linkedMessage: return [:]
         case .search(let text):
             let q = SearchQuery.parse(text)
-            return q.filter(defaultMailboxId: nil, excludedMailboxIds: excludedFromSearch) { name in
+            return q.filter(defaultMailboxId: searchScopeMailboxId, excludedMailboxIds: excludedFromSearch) { name in
                 let lower = name.lowercased()
                 return self.mailboxes.first { $0.role == lower || $0.name.lowercased() == lower }?.id
             }
@@ -626,6 +642,7 @@ final class MailStore {
                 guard isLive(gen), listRequest == req, source == src, !Task.isCancelled else { return }
                 messages = page.emails
                 totalInSource = page.total
+                if case .search = src { loadSnippets(filter: filter, ids: page.emails.map(\.id), append: false) }
                 if let s = page.emailState { emailState = s }
                 lastSync = Date()
                 if case .mailbox(let id) = src { cache.save(page.emails, "list-\(id)") }
@@ -655,7 +672,9 @@ final class MailStore {
                 // Only append to the exact list this page continues.
                 guard isLive(gen), listRequest == req, source == src, messages.count == position else { return }
                 let known = Set(messages.map(\.id))
-                messages += page.emails.filter { !known.contains($0.id) }
+                let added = page.emails.filter { !known.contains($0.id) }
+                messages += added
+                if case .search = src { loadSnippets(filter: filter, ids: added.map(\.id), append: true) }
             } catch {
                 if isLive(gen), listRequest == req { report(error) }
             }
@@ -772,9 +791,8 @@ final class MailStore {
     func findCorrespondence(_ addresses: [EmailAddress]) {
         guard !addresses.isEmpty else { return }
         let query = addresses.map { "with:\($0.email)" }.joined(separator: " ")
-        searchText = query
-        source = .search(query)
         workspace = .mail
+        runSearch(query)
     }
 
     func recentCorrespondence(_ addresses: [EmailAddress]) async throws -> [EmailSummary] {
@@ -817,7 +835,97 @@ final class MailStore {
 
     func clearSearch() {
         searchText = ""
-        if case .search = source, let inbox = mailbox(role: "inbox") { source = .mailbox(inbox.id) }
+        searchSnippets = [:]
+        if case .search = source {
+            if let origin = searchOrigin, origin != source { source = origin }
+            else if let inbox = mailbox(role: "inbox") { source = .mailbox(inbox.id) }
+        }
+        searchOrigin = nil
+        searchInCurrentMailbox = false
+    }
+
+    // MARK: Search
+
+    /// The mailbox a "this mailbox" search is limited to.
+    var searchScopeMailboxId: String? {
+        guard searchInCurrentMailbox, case .mailbox(let id)? = searchOrigin else { return nil }
+        return id
+    }
+
+    var searchOriginMailboxName: String? {
+        guard case .mailbox(let id)? = searchOrigin else { return nil }
+        return mailbox(id: id)?.name
+    }
+
+    /// Runs (or refreshes) a search. `record` adds it to recent searches (on Return).
+    func runSearch(_ raw: String, record: Bool = false) {
+        let text = raw.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { clearSearch(); return }
+        if case .search = source {} else { searchOrigin = source }
+        if searchText != raw { searchText = raw }
+        if record { rememberSearch(text) }
+        if source == .search(text) { reloadList() } else { source = .search(text) }
+    }
+
+    /// Demo mode has no server: match words and senders locally and fake the highlights.
+    static func demoSearch(_ text: String, in rows: [EmailSummary]) -> ([EmailSummary], [String: SearchSnippet]) {
+        let q = SearchQuery.parse(text)
+        let words = q.text.flatMap { $0.lowercased().split(separator: " ").map(String.init) }
+        let froms = q.from.map { $0.lowercased() }
+        var snippets: [String: SearchSnippet] = [:]
+        let found = rows.filter { row in
+            let sender = (row.from ?? []).map { ($0.name ?? "") + " " + $0.email }.joined(separator: " ").lowercased()
+            let haystack = [row.subject ?? "", row.preview ?? "", sender].joined(separator: " ").lowercased()
+            guard words.allSatisfy({ haystack.contains($0) }), froms.allSatisfy({ sender.contains($0) }) else { return false }
+            if q.hasAttachment == true && !row.hasAttachment { return false }
+            if q.unread == true && !row.isUnread { return false }
+            func mark(_ s: String?) -> HighlightedText? {
+                guard var html = s, !words.isEmpty else { return nil }
+                for w in words {
+                    if let r = html.range(of: w, options: .caseInsensitive) {
+                        html.replaceSubrange(r, with: "<mark>" + html[r] + "</mark>")
+                    }
+                }
+                return HighlightedText(snippetHTML: html)
+            }
+            snippets[row.id] = SearchSnippet(emailId: row.id, subject: mark(row.subject), preview: mark(row.preview))
+            return true
+        }
+        return (found, snippets)
+    }
+
+    func setSearchScope(currentMailbox: Bool) {
+        guard searchInCurrentMailbox != currentMailbox else { return }
+        searchInCurrentMailbox = currentMailbox
+        if case .search = source { reloadList() }
+    }
+
+    var recentSearches: [String] {
+        (defaults.stringArray(forKey: "search.recents") ?? [])
+    }
+
+    func rememberSearch(_ text: String) {
+        var list = recentSearches.filter { $0.caseInsensitiveCompare(text) != .orderedSame }
+        list.insert(text, at: 0)
+        defaults.set(Array(list.prefix(12)), forKey: "search.recents")
+    }
+
+    func clearRecentSearches() { defaults.removeObject(forKey: "search.recents") }
+
+    /// Highlighted excerpts for results, fetched after the list so results appear immediately.
+    func loadSnippets(filter: [String: Any], ids: [String], append: Bool) {
+        guard let client, !ids.isEmpty, case .search = source else { return }
+        let gen = generation, src = source
+        Task {
+            guard let found = try? await client.searchSnippets(filter: filter, emailIds: ids),
+                  isLive(gen), source == src else { return }
+            if append { searchSnippets.merge(found) { _, new in new } } else { searchSnippets = found }
+        }
+    }
+
+    /// Names of the mailboxes a message is filed in, for search results across all mail.
+    func mailboxNames(for row: EmailSummary) -> [String] {
+        row.mailboxIds.filter(\.value).compactMap { mailbox(id: $0.key)?.name }.sorted()
     }
 
     func open(_ row: EmailSummary) {

@@ -51,8 +51,186 @@ enum ListSubtitle {
            mb.role != "archive", mb.role != "trash", mb.role != "junk", mb.role != "sent" {
             return "\(mb.unreadThreads) unread"
         }
+        if store.selection.count > 1 { return "\(store.selection.count) selected" }
+        if case .search = store.source, let total = store.totalInSource {
+            return total == 1 ? "1 result" : "\(total) results"
+        }
         if let total = store.totalInSource { return "\(total) conversations" }
         return ""
+    }
+}
+
+/// Under the results title: the query as removable chips, where to search, and tips.
+struct SearchControls: View {
+    @Environment(MailStore.self) private var store
+    let query: String
+    @State private var showTips = false
+
+    var body: some View {
+        let chips = SearchQuery.chips(for: query) { value in
+            store.mailboxes.first { $0.role == value.lowercased() || $0.name.lowercased() == value.lowercased() }?.name
+        }
+        let includesTrash = SearchQuery.parse(query).includeTrashAndSpam
+        VStack(alignment: .leading, spacing: 8) {
+            if !chips.isEmpty {
+                FlowLayout(spacing: 6) {
+                    ForEach(chips) { chip in
+                        HStack(spacing: 4) {
+                            Text(chip.label).lineLimit(1)
+                            Button {
+                                store.runSearch(SearchQuery.removing(chip, from: query))
+                            } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
+                            .buttonStyle(.plain)
+                            .help("Remove this filter")
+                            .accessibilityLabel("Remove \(chip.label)")
+                        }
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(Theme.text)
+                        .padding(.leading, 8).padding(.trailing, 6).padding(.vertical, 3)
+                        .background(Theme.accent.opacity(0.16), in: Capsule())
+                        .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.35)))
+                    }
+                }
+            }
+            HStack(spacing: 8) {
+                if let origin = store.searchOriginMailboxName {
+                    Picker("Search in", selection: Binding(get: { store.searchInCurrentMailbox },
+                                                         set: { store.setSearchScope(currentMailbox: $0) })) {
+                        Text("All Mail").tag(false)
+                        Text(origin).tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .fixedSize()
+                    .help("Search all mail, or only \(origin)")
+                }
+                Toggle(isOn: Binding(get: { includesTrash }, set: { on in
+                    let base = SearchQuery.chips(for: query).filter { $0.label == "Including Trash and Spam" }
+                        .reduce(query) { SearchQuery.removing($1, from: $0) }
+                    store.runSearch(on ? base + " in:anywhere" : base)
+                })) { Text("Trash & Spam") }
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+                    .disabled(store.searchInCurrentMailbox)
+                    .help("Also search Trash and Spam (in:anywhere)")
+                Spacer(minLength: 0)
+                Button { showTips.toggle() } label: { Image(systemName: "questionmark.circle") }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.secondaryText)
+                    .help("Search tips")
+                    .accessibilityLabel("Search tips")
+                    .popover(isPresented: $showTips, arrowEdge: .bottom) { SearchTips() }
+            }
+            .font(Theme.Typeface.meta)
+        }
+        .padding(.leading, Theme.Space.s + Theme.Space.dotColumn + Theme.Space.s)
+        .padding(.trailing, Theme.Space.l + Theme.Space.xs)
+        .padding(.bottom, Theme.Space.s)
+    }
+}
+
+/// Everything the search field understands, with examples you can click to try.
+struct SearchTips: View {
+    @Environment(MailStore.self) private var store
+
+    static let rows: [(String, String)] = [
+        ("from:  to:  cc:  bcc:", "A person or address. with: matches either direction"),
+        ("subject:  body:", "Words in the subject or message text"),
+        ("\"exact phrase\"", "Words together, in order"),
+        ("has:attachment", "Messages with files attached"),
+        ("is:unread  is:read  is:flagged  is:answered", "Message state"),
+        ("in:archive  in:\"Folder Name\"", "One mailbox; in:anywhere includes Trash and Spam"),
+        ("after:2026-01-31  before:today", "Dates (also yesterday)"),
+        ("newer_than:7d  older_than:1y", "Relative dates: d, w, m, y"),
+        ("larger:5M  smaller:100K", "Message size"),
+        ("-word  -from:news@…", "Leave out matches"),
+        ("from:ann OR from:bob", "Either term (OR in capitals)"),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Search Tips").font(.headline)
+            Text("Words match the sender, recipients, subject, message text and (on Fastmail) attachments. Terms combine: every one must match.")
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
+                ForEach(Self.rows, id: \.0) { row in
+                    GridRow {
+                        Text(row.0).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+                        Text(row.1).font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if !store.recentSearches.isEmpty {
+                Divider()
+                Button("Clear Recent Searches") { store.clearRecentSearches() }
+                    .buttonStyle(.link)
+            }
+        }
+        .padding(16)
+        .frame(width: 520)
+    }
+}
+
+/// No results: says what was searched and offers the likely fixes.
+struct SearchEmptyState: View {
+    @Environment(MailStore.self) private var store
+    let query: String
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 34))
+                .foregroundStyle(Theme.secondaryText)
+                .accessibilityHidden(true)
+            Text("No results for “\(query)”")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Theme.text)
+                .multilineTextAlignment(.center)
+            VStack(spacing: 6) {
+                if store.searchInCurrentMailbox {
+                    Button("Search All Mail") { store.setSearchScope(currentMailbox: false) }
+                }
+                if !SearchQuery.parse(query).includeTrashAndSpam && !store.searchInCurrentMailbox {
+                    Button("Include Trash and Spam") { store.runSearch(query + " in:anywhere") }
+                }
+                if SearchQuery.chips(for: query).count > 1 {
+                    Text("Try removing a filter above.").font(.callout).foregroundStyle(Theme.secondaryText)
+                }
+            }
+            .buttonStyle(.link)
+        }
+        .padding(Theme.Space.l)
+    }
+}
+
+/// Wraps chips onto as many lines as needed.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, lineHeight: CGFloat = 0, widest: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width { x = 0; y += lineHeight + spacing; lineHeight = 0 }
+            x += size.width + spacing
+            widest = max(widest, x - spacing)
+            lineHeight = max(lineHeight, size.height)
+        }
+        return CGSize(width: min(widest, width), height: y + lineHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, lineHeight: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + size.width > bounds.maxX { x = bounds.minX; y += lineHeight + spacing; lineHeight = 0 }
+            view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            lineHeight = max(lineHeight, size.height)
+        }
     }
 }
 
@@ -63,8 +241,8 @@ struct ListEmptyState: View {
         if store.messages.isEmpty {
             if store.isLoadingList {
                 ProgressView()
-            } else if case .search = store.source {
-                ContentUnavailableView("No Results", systemImage: "magnifyingglass")
+            } else if case .search(let text) = store.source {
+                SearchEmptyState(query: text)
             } else if store.currentMailboxId == store.mailbox(role: "inbox")?.id {
                 VStack(spacing: 10) {
                     Image(systemName: "bird.fill")
@@ -113,6 +291,9 @@ struct InboxListView: View {
         let single = store.selection.count == 1
         VStack(spacing: 0) {
             header
+            if case .search(let text) = store.source {
+                SearchControls(query: text)
+            }
             ScrollViewReader { proxy in
                 ScrollView {
                     // Section labels scroll with the rows (not pinned), so a row moved to with the
@@ -176,7 +357,7 @@ struct InboxListView: View {
                 Button { store.clearSearch() } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.plain)
                     .foregroundStyle(Theme.secondaryText)
-                    .help("Clear search")
+                    .help("Clear search (Esc)")
                     .accessibilityLabel("Clear search")
             }
             Spacer(minLength: Theme.Space.s)
@@ -245,6 +426,7 @@ struct InboxRow: View {
     @State private var showQuickActions = false
     @State private var hoverTask: Task<Void, Never>?
     @AppStorage("list.quickActions") private var quickActionsEnabled = true
+    private var isSearch: Bool { if case .search = store.source { return true } else { return false } }
 
     private var fill: Color {
         if isOpen { return Theme.accent.opacity(0.16) }
@@ -259,7 +441,9 @@ struct InboxRow: View {
     }
 
     var body: some View {
-        MessageRow(row: row, format: format, showRecipients: showRecipients)
+        MessageRow(row: row, format: format, showRecipients: showRecipients,
+                   snippet: isSearch ? store.searchSnippets[row.id] : nil,
+                   folders: isSearch && !store.searchInCurrentMailbox ? store.mailboxNames(for: row) : [])
             .padding(.leading, Theme.Space.s)
             .padding(.trailing, Theme.Space.m)
             .padding(.vertical, Theme.Space.xs)
@@ -400,6 +584,10 @@ struct MessageRow: View {
     let format: ListFormat
     /// Sent and Drafts show who the message is to instead of your own name.
     var showRecipients = false
+    /// Search results: the server's excerpt with matching words highlighted.
+    var snippet: SearchSnippet? = nil
+    /// Search results across all mail: which folders the message is in.
+    var folders: [String] = []
 
     private var senderSize: CGFloat { CGFloat(format.sender.size) }
 
@@ -430,10 +618,25 @@ struct MessageRow: View {
                     indicator("paperclip", shown: row.hasAttachment, color: Theme.secondaryText)
                     indicator("flag.fill", shown: row.isFlagged, color: Theme.flag)
                 }
-                if format.previewLines > 0, let preview = row.preview, !preview.isEmpty {
+                if let excerpt = snippet?.preview, excerpt.hasMatch {
+                    // The excerpt where the words matched, which may be deep in the message.
+                    Text(Self.highlighted(excerpt))
+                        .textStyle(format.preview, unread: row.isUnread)
+                        .lineLimit(max(format.previewLines, 2))
+                } else if format.previewLines > 0, let preview = row.preview, !preview.isEmpty {
                     Text(preview)
                         .textStyle(format.preview, unread: row.isUnread)
                         .lineLimit(format.previewLines)
+                }
+                if !folders.isEmpty {
+                    HStack(spacing: 4) {
+                        Image(systemName: "folder").font(.system(size: 9))
+                        Text(folders.joined(separator: ", ")).lineLimit(1)
+                    }
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(Theme.secondaryText)
+                    .padding(.top, 1)
+                    .accessibilityLabel("In " + folders.joined(separator: ", "))
                 }
             }
         }
@@ -467,9 +670,29 @@ struct MessageRow: View {
     }
 
     private var subjectText: some View {
-        Text(row.displaySubject)
-            .textStyle(format.subject, unread: row.isUnread)
-            .lineLimit(1)
+        Group {
+            if let subject = snippet?.subject, subject.hasMatch {
+                Text(Self.highlighted(subject))
+            } else {
+                Text(row.displaySubject)
+            }
+        }
+        .textStyle(format.subject, unread: row.isUnread)
+        .lineLimit(1)
+    }
+
+    /// Matching words in bold on a copper tint, like a highlighter pen.
+    static func highlighted(_ text: HighlightedText) -> AttributedString {
+        var out = AttributedString()
+        for run in text.runs {
+            var piece = AttributedString(run.text)
+            if run.isMatch {
+                piece.inlinePresentationIntent = .stronglyEmphasized
+                piece.backgroundColor = Theme.accent.opacity(0.3)
+            }
+            out += piece
+        }
+        return out
     }
 
     private var dateString: String {
