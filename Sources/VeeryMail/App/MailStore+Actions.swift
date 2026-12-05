@@ -217,6 +217,15 @@ extension MailStore {
         for i in thread.indices where threads.contains(thread[i].threadId) || ids.contains(thread[i].id) {
             thread[i].keywords[keyword] = on ? true : nil
         }
+        // Keep cached conversations in step, so reopening one doesn't show the old state.
+        for (tid, emails) in threadCache where threads.contains(tid) || emails.contains(where: { ids.contains($0.id) }) {
+            threadCache[tid] = emails.map { email in
+                guard threads.contains(tid) || ids.contains(email.id) else { return email }
+                var e = email
+                e.keywords[keyword] = on ? true : nil
+                return e
+            }
+        }
     }
 
     /// Read state applies to whole conversations. Only messages whose state actually changes
@@ -227,12 +236,18 @@ extension MailStore {
         let gen = generation
         let threads = Set(rows.map(\.threadId))
         setKeyword("$seen", read, ids: [], threads: threads)
+        pendingKeywords.begin("$seen", on: read, threads: threads)
         Task {
             do {
                 let all = try await client.summaries(inThreads: Array(threads))
                 let plan = MailMutation.keyword(all, "$seen", on: read)
                 let outcome = try await client.updateEmails(MailMutation.patches(plan))
                 guard isLive(gen) else { return }
+                if outcome.allSucceeded {
+                    pendingKeywords.confirm(threads: threads, at: Date())
+                } else {
+                    pendingKeywords.cancel(threads: threads)
+                }
                 if !outcome.allSucceeded {
                     showToast("Couldn’t mark \(outcome.failed.count) message(s) \(read ? "read" : "unread").", undo: nil)
                     reloadList()
@@ -241,6 +256,7 @@ extension MailStore {
                 }
             } catch {
                 guard isLive(gen) else { return }
+                pendingKeywords.cancel(threads: threads)
                 setKeyword("$seen", !read, ids: [], threads: threads)
                 report(error)
             }

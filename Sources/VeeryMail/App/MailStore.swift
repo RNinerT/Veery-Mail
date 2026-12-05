@@ -141,6 +141,9 @@ final class MailStore {
     @ObservationIgnored var refreshTask: Task<Void, Never>?
     @ObservationIgnored var listTask: Task<Void, Never>?
     @ObservationIgnored var threadTask: Task<Void, Never>?
+    @ObservationIgnored var markReadTask: Task<Void, Never>?
+    /// Read/flag changes not yet confirmed by Fastmail, applied over late server answers.
+    @ObservationIgnored var pendingKeywords = PendingKeywords()
     @ObservationIgnored var connectTask: Task<Void, Never>?
     @ObservationIgnored var snoozeTimer: Timer?
     @ObservationIgnored var cache = DiskCache(namespace: "signed-out")
@@ -385,7 +388,8 @@ final class MailStore {
 
     /// Cancels all background work and forgets everything derived from the current account.
     private func resetAccountState(keepConnection: Bool = false) {
-        for task in [pushTask, refreshTask, listTask, threadTask] { task?.cancel() }
+        for task in [pushTask, refreshTask, listTask, threadTask, markReadTask] { task?.cancel() }
+        pendingKeywords = PendingKeywords()
         if !keepConnection {
             connectTask?.cancel()
             oauthCredentials = nil
@@ -638,9 +642,11 @@ final class MailStore {
                     }
                     return
                 }
+                let issued = Date()
                 let page = try await client.queryEmails(filter: filter, limit: limit)
                 guard isLive(gen), listRequest == req, source == src, !Task.isCancelled else { return }
-                messages = page.emails
+                pendingKeywords.prune(now: Date())
+                messages = pendingKeywords.apply(to: page.emails, issuedAt: issued)
                 totalInSource = page.total
                 if case .search = src { loadSnippets(filter: filter, ids: page.emails.map(\.id), append: false) }
                 if let s = page.emailState { emailState = s }
@@ -668,11 +674,12 @@ final class MailStore {
         listTask = Task {
             defer { if self.listRequest == req { self.isLoadingList = false } }
             do {
+                let issued = Date()
                 let page = try await client.queryEmails(filter: filter, position: position, limit: 80)
                 // Only append to the exact list this page continues.
                 guard isLive(gen), listRequest == req, source == src, messages.count == position else { return }
                 let known = Set(messages.map(\.id))
-                let added = page.emails.filter { !known.contains($0.id) }
+                let added = pendingKeywords.apply(to: page.emails, issuedAt: issued).filter { !known.contains($0.id) }
                 messages += added
                 if case .search = src { loadSnippets(filter: filter, ids: added.map(\.id), append: true) }
             } catch {
@@ -718,8 +725,9 @@ final class MailStore {
                 var changedThreads = Set<String>()
                 var more = true
                 while more {
+                    let issued = Date()
                     let changes = try await client.emailChanges(since: since)
-                    let changed = try await client.summaries(ids: changes.changed)
+                    let changed = pendingKeywords.apply(to: try await client.summaries(ids: changes.changed), issuedAt: issued)
                     guard isLive(gen) else { return }
                     changedThreads.formUnion(changed.map(\.threadId))
                     let destroyed = Set(changes.destroyed)
@@ -930,6 +938,7 @@ final class MailStore {
 
     func open(_ row: EmailSummary) {
         threadTask?.cancel()
+        scheduleMarkRead(row)
         if let cached = threadCache[row.threadId] {
             showThread(cached)
         } else {
@@ -940,10 +949,13 @@ final class MailStore {
         threadTask = Task {
             if threadCache[tid] == nil {
                 do {
-                    let emails = try await client?.thread(tid) ?? []
+                    let issued = Date()
+                    let emails = pendingKeywords.apply(to: try await client?.thread(tid) ?? [], issuedAt: issued)
                     guard !Task.isCancelled, isLive(gen) else { return }
                     remember(thread: emails, id: tid)
                     if selectedRows.first?.threadId == tid { showThread(emails) }
+                    // The row shows the newest message; an older one in the conversation may be unread.
+                    if !row.isUnread, emails.contains(where: \.isUnread) { scheduleMarkRead(row, force: true) }
                 } catch {
                     if !Task.isCancelled, isLive(gen) {
                         openedRowId = nil   // allow a retry by selecting the row again
@@ -952,14 +964,34 @@ final class MailStore {
                 }
                 if isLive(gen) { isLoadingThread = false }
             }
-            let delay = defaults.double(forKey: "markReadDelay")
-            if row.isUnread, delay >= 0 {
-                if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
-                guard !Task.isCancelled, isLive(gen), selection.contains(row.id) else { return }
-                setRead(true, rows: [row], showToast: false)
-            }
             prefetch(after: row, gen: gen)
         }
+    }
+
+    /// Marks the opened conversation read (after the delay set in Settings), independently of
+    /// loading its messages, so a slow or failed load can't leave it unread.
+    func scheduleMarkRead(_ row: EmailSummary, force: Bool = false) {
+        markReadTask?.cancel()
+        let delay = defaults.double(forKey: "markReadDelay")
+        guard delay >= 0, row.isUnread || force else { return }
+        let gen = generation, tid = row.threadId
+        markReadTask = Task {
+            if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
+            guard !Task.isCancelled, isLive(gen), isShowing(thread: tid) else { return }
+            let current = messages.first { $0.threadId == tid } ?? row
+            guard current.isUnread || force else { return }
+            setRead(true, rows: [current], showToast: false)
+        }
+    }
+
+    /// Clicking the message that's already open: if it shows unread, mark it read again.
+    func markOpenRowRead(_ row: EmailSummary) {
+        guard row.isUnread, defaults.double(forKey: "markReadDelay") >= 0 else { return }
+        setRead(true, rows: [row], showToast: false)
+    }
+
+    private func isShowing(thread tid: String) -> Bool {
+        selection.count == 1 && (selectedRows.first?.threadId == tid || thread.first?.threadId == tid)
     }
 
     private func showThread(_ emails: [EmailDetail]) {
@@ -971,7 +1003,9 @@ final class MailStore {
         guard let tid = thread.first?.threadId, let client else { return }
         let gen = generation
         Task {
-            if let emails = try? await client.thread(tid), isLive(gen) {
+            let issued = Date()
+            if let fetched = try? await client.thread(tid), isLive(gen) {
+                let emails = pendingKeywords.apply(to: fetched, issuedAt: issued)
                 remember(thread: emails, id: tid)
                 if thread.first?.threadId == tid { thread = emails }
             }
@@ -984,7 +1018,10 @@ final class MailStore {
         let next = messages.dropFirst(idx + 1).prefix(2).map(\.threadId).filter { threadCache[$0] == nil }
         for tid in next {
             Task(priority: .utility) {
-                if let emails = try? await client.thread(tid), isLive(gen) { remember(thread: emails, id: tid) }
+                let issued = Date()
+                if let emails = try? await client.thread(tid), isLive(gen) {
+                    remember(thread: pendingKeywords.apply(to: emails, issuedAt: issued), id: tid)
+                }
             }
         }
     }

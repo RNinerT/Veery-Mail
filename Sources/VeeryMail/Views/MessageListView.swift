@@ -398,6 +398,9 @@ struct InboxListView: View {
                   let b = store.messages.firstIndex(where: { $0.id == row.id }) {
             store.selection = Set(store.messages[min(a, b)...max(a, b)].map(\.id))
         } else {
+            // Clicking the open message again doesn't change the selection; if it still
+            // shows unread, mark it read now.
+            if store.selection == [row.id] { store.markOpenRowRead(row) }
             store.selection = [row.id]
             cursorId = row.id
         }

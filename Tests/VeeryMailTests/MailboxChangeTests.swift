@@ -338,3 +338,34 @@ extension ContactsTests {
         }
     }
 }
+
+final class PendingKeywordsTests: XCTestCase {
+    let t0 = Date(timeIntervalSince1970: 1_900_000_000)
+
+    func unread(_ id: String, thread: String) -> EmailSummary { summary(id, thread: thread, boxes: ["inbox"]) }
+
+    /// Regression: a list refresh issued before the read mark was confirmed must not show it unread.
+    func testStaleRefreshCannotUndoARead() {
+        var pending = PendingKeywords()
+        pending.begin("$seen", on: true, threads: ["T1"])
+        let inFlight = pending.apply(to: [unread("A", thread: "T1"), unread("B", thread: "T2")], issuedAt: t0)
+        XCTAssertFalse(inFlight[0].isUnread, "pending read wins over the server's old answer")
+        XCTAssertTrue(inFlight[1].isUnread, "other conversations are untouched")
+
+        pending.confirm(threads: ["T1"], at: t0.addingTimeInterval(2))
+        XCTAssertFalse(pending.apply(to: [unread("A", thread: "T1")], issuedAt: t0.addingTimeInterval(1))[0].isUnread,
+                       "a request issued before confirmation is still stale")
+        XCTAssertTrue(pending.apply(to: [unread("A", thread: "T1")], issuedAt: t0.addingTimeInterval(3))[0].isUnread,
+                      "a request issued after confirmation is trusted (e.g. marked unread on another device)")
+    }
+
+    func testCancelAndPrune() {
+        var pending = PendingKeywords()
+        pending.begin("$seen", on: true, threads: ["T1", "T2"])
+        pending.cancel(threads: ["T1"])
+        XCTAssertTrue(pending.apply(to: [unread("A", thread: "T1")], issuedAt: t0)[0].isUnread, "a failed change is dropped")
+        pending.confirm(threads: ["T2"], at: t0)
+        pending.prune(now: t0.addingTimeInterval(121))
+        XCTAssertTrue(pending.isEmpty)
+    }
+}

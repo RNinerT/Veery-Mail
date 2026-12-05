@@ -737,7 +737,8 @@ public final class JMAPClient: @unchecked Sendable {
                     do {
                         var req = URLRequest(url: url)
                         req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-                        req.timeoutInterval = 300
+                        // Fastmail pings every 60 s; no data for 150 s means the connection is dead.
+                        req.timeoutInterval = 150
                         req.setValue("Bearer \(try await self.credentials.accessToken())", forHTTPHeaderField: "Authorization")
                         let (bytes, response) = try await self.transport.bytes(for: req)
                         if (response as? HTTPURLResponse)?.statusCode == 401 {
