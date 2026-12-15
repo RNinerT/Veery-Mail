@@ -193,7 +193,9 @@ public enum AppointmentDetector {
         for (inSubject, source) in [(true, subject), (false, body)] {
             let ns = source as NSString
             for match in detector.matches(in: source, range: NSRange(location: 0, length: ns.length)) {
-                guard let date = match.date, date > earliest, date < latest else { continue }
+                guard let raw = match.date else { continue }
+                let date = inZone(raw, calendar: calendar)
+                guard date > earliest, date < latest else { continue }
                 let matched = ns.substring(with: match.range)
                 let line = ns.substring(with: ns.lineRange(for: match.range)).lowercased()
                 let hasTime = timePattern.firstMatch(in: matched, range: NSRange(location: 0, length: (matched as NSString).length)) != nil
@@ -209,14 +211,25 @@ public enum AppointmentDetector {
         guard let best = candidates.max(by: { ($0.score, -$0.position) < ($1.score, -$1.position) }),
               best.score >= 4 else { return nil }
 
-        let start = best.hasTime ? best.date : calendar.startOfDay(for: best.date)
-        let end = best.duration > 0 ? best.date.addingTimeInterval(best.duration) : nil
+        // The text detector reads times in the system time zone; use the caller's calendar instead.
+        let when = best.date
+        let start = best.hasTime ? when : calendar.startOfDay(for: when)
+        let end = best.duration > 0 ? when.addingTimeInterval(best.duration) : nil
         let number = confirmationNumber(in: body)
         var notes = "From \(sender.map { $0.cleaned.name } ?? "email"): \(subject)"
         if let number { notes += "\nConfirmation: \(number)" }
         return DetectedAppointment(title: title(subject: subject, sender: sender), start: start, end: end,
                                    allDay: !best.hasTime, location: location(in: body), notes: notes,
                                    confirmationNumber: number, source: .text)
+    }
+
+    /// The same wall-clock time, moved from the system time zone into `calendar`'s.
+    static func inZone(_ date: Date, calendar: Calendar) -> Date {
+        guard calendar.timeZone != TimeZone.current else { return date }
+        var system = Calendar(identifier: .gregorian)
+        system.timeZone = .current
+        let parts = system.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        return calendar.date(from: parts) ?? date
     }
 
     static let timePattern = try! NSRegularExpression(
