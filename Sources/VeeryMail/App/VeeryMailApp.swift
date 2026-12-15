@@ -149,6 +149,9 @@ struct MailCommands: Commands {
                 .keyboardShortcut("l", modifiers: [.command, .shift])
                 .disabled(store.selection.isEmpty)
             Divider()
+            Button("Add to Calendar…") { store.addOpenMessageToCalendar() }
+                .keyboardShortcut("a", modifiers: [.command, .option])
+                .disabled(store.thread.isEmpty)
             Button("Summarize with AI") { store.ai.summarize(store.thread) }
                 .keyboardShortcut("y", modifiers: [.command, .option])
                 .disabled(store.thread.isEmpty || !(store.ai.isEnabled || store.isDemo))

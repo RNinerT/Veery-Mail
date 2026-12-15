@@ -827,6 +827,20 @@ final class MailStore {
             || (part.name ?? "").lowercased().hasSuffix(".ics")
     }
 
+    /// Message → Add to Calendar…: uses the appointment found in the open message, or starts
+    /// an event titled with its subject if none was found.
+    func addOpenMessageToCalendar() {
+        guard let email = thread.last else { return }
+        Task {
+            if let found = await appointment(in: email) {
+                addToCalendar(found, from: email)
+            } else {
+                newEvent = EventDraft(title: email.subject ?? "", mailID: email.id)
+                workspace = .calendar
+            }
+        }
+    }
+
     /// Opens the event editor in Calendar, filled in from the appointment.
     func addToCalendar(_ appointment: DetectedAppointment, from email: EmailDetail) {
         var notes = appointment.notes ?? ""

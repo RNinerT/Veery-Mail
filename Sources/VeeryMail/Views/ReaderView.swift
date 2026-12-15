@@ -206,42 +206,42 @@ struct AppointmentBanner: View {
         }
     }
 
+    /// Details on top, actions underneath, so nothing truncates in a narrow reader.
     private func card(_ a: DetectedAppointment) -> some View {
         let added = store.isAppointmentAdded(email.id)
-        return HStack(alignment: .top, spacing: Theme.Space.m) {
-            Image(systemName: added ? "calendar.badge.checkmark" : "calendar.badge.plus")
-                .font(.system(size: 20))
-                .foregroundStyle(palette.accent)
-                .frame(width: 26)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
+        return VStack(alignment: .leading, spacing: Theme.Space.s) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: added ? "calendar.badge.checkmark" : "calendar.badge.plus")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(palette.accent)
+                    .accessibilityHidden(true)
                 Text(heading(a, added: added))
-                    .font(Theme.Typeface.meta.weight(.semibold))
+                    .font(Theme.Typeface.sectionLabel)
+                    .tracking(0.6)
                     .foregroundStyle(palette.secondary)
+            }
+            VStack(alignment: .leading, spacing: 3) {
                 Text(a.title)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(palette.text)
-                    .lineLimit(2)
-                Text(Self.when(a))
+                    .fixedSize(horizontal: false, vertical: true)
+                Label(Self.when(a), systemImage: "clock")
                     .font(.system(size: 13.5))
                     .foregroundStyle(palette.text)
                 if let location = a.location {
                     Label(location, systemImage: "mappin.and.ellipse")
-                        .font(Theme.Typeface.meta)
+                        .font(.system(size: 13))
                         .foregroundStyle(palette.secondary)
-                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer(minLength: Theme.Space.s)
-            VStack(alignment: .trailing, spacing: 6) {
+            HStack(spacing: Theme.Space.m) {
                 if added {
                     Button("Show in Calendar") { store.workspace = .calendar }
                 } else {
                     Button("Add to Calendar…") { store.addToCalendar(a, from: email) }
                         .primaryButton()
-                        .help("Opens the event with these details filled in, so you can check them before saving")
-                }
-                if !added {
+                        .help("Opens the event with these details filled in, so you can check them before saving (⌥⌘A)")
                     Button("Not an appointment") {
                         store.dismissAppointment(email.id)
                         dismissed = true
@@ -252,6 +252,7 @@ struct AppointmentBanner: View {
                 }
             }
             .controlSize(.small)
+            .padding(.top, 2)
         }
         .padding(Theme.Space.m)
         .frame(maxWidth: Theme.Space.readingWidth, alignment: .leading)

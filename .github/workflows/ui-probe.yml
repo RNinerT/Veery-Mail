@@ -22,7 +22,8 @@ jobs:
           shot() { sleep 1.2; screencapture -x "probe-$1.png"; }
           shot 0-start
           ./click 360 224; shot 1-dentist-email-banner
-          ./click 870 330 0 0 0.5; sleep 2; shot 2-add-to-calendar-editor
+          swiftc -O scripts/ui-probe/keys.swift -o keys
+          ./keys opt-cmd-a; sleep 3; shot 2-add-to-calendar-editor
       - uses: actions/upload-artifact@v4
         if: always()
         with:
