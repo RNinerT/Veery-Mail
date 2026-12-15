@@ -35,7 +35,16 @@ enum DemoMail {
 
         // id, thread, from, subject, preview, hours ago, unread, flagged, attachment
         typealias Row = (String, String, [String: Any], String, String, Double, Bool, Bool, Bool)
+        // A confirmation email with an appointment nine days out, for the "Add to Calendar" banner.
+        let appointmentDay = Calendar.current.date(byAdding: .day, value: 9, to: Calendar.current.startOfDay(for: Date()))!
+        let appointmentText = "Hi Robin,\n\nYour appointment is confirmed.\n\nDate and time: "
+            + appointmentDay.formatted(.dateTime.weekday(.wide).month(.wide).day().year())
+            + " at 2:30 PM\nLocation: 12 Elm Street, Springfield\nConfirmation number: BSD-48213\n\n"
+            + "Please arrive ten minutes early. If you need to reschedule, reply to this email.\n\nBright Smiles Dental"
+        let dentist = person("Bright Smiles Dental", "frontdesk@brightsmiles.example")
         let rows: [Row] = [
+            ("m10", "t10", dentist, "Your appointment with Bright Smiles Dental is confirmed",
+             "Your appointment is confirmed. Please arrive ten minutes early.", 1.1, true, false, false),
             ("m1b", "t1", person("Imani Okafor", "imani@fernhill.example"),
              "Re: Draft agenda for Thursday", "That works. I moved the budget item to the top so we don't run out of time again.", 0.6, true, false, false),
             ("m2", "t2", person("The Long Shelf", "editors@longshelf.example"),
@@ -142,6 +151,8 @@ enum DemoMail {
         """
         let threads: [[[String: Any]]] = [
             plainThread,
+            [detail("m10", "t10", from: dentist, subject: "Your appointment with Bright Smiles Dental is confirmed",
+                    hoursAgo: 1.1, unread: true, text: appointmentText)],
             [detail("m2", "t2", from: person("The Long Shelf", "editors@longshelf.example"),
                     subject: "This week: twelve books for the darkest month, and a quarrel about footnotes",
                     hoursAgo: 2.2, unread: true, html: newsletter, unsubscribe: true)],

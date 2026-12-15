@@ -425,6 +425,7 @@ struct GeneralSettings: View {
     @AppStorage("defaultIdentityId") private var defaultIdentityId = ""
     @AppStorage("appearance") private var appearance = "dark"
     @AppStorage("readerDim") private var readerDim = false
+    @AppStorage("appointments.suggest") private var suggestAppointments = true
 
     var body: some View {
         Form {
@@ -460,6 +461,8 @@ struct GeneralSettings: View {
                 }
                 Toggle("Load remote images by default (allows tracking pixels)", isOn: $loadRemote)
                 Toggle("Dim reader instead of paper (dark theme only)", isOn: $readerDim)
+                Toggle("Offer to add appointments from confirmation emails", isOn: $suggestAppointments)
+                    .help("Looks for invitations, bookings and appointment times in the open email, on this Mac")
             }
             Section("Notifications") {
                 Toggle("Notify about new Inbox mail", isOn: $notifications)

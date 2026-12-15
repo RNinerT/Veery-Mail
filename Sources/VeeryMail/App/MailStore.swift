@@ -410,6 +410,7 @@ final class MailStore {
         newContact = nil
         newEvent = nil
         calendarLinks = [:]
+        appointmentResults = [:]
         workspace = .mail
         accountKey = nil
         BodyCache.clear()
@@ -780,6 +781,62 @@ final class MailStore {
             contacts = list
             cache.save(list, "contacts")
         }
+    }
+
+    // MARK: Appointments in email
+
+    /// Appointment found in each email (nil when there isn't one), computed once per message.
+    @ObservationIgnored private var appointmentResults: [String: DetectedAppointment?] = [:]
+
+    var suggestsAppointments: Bool { defaults.object(forKey: "appointments.suggest") as? Bool ?? true }
+
+    func isAppointmentAdded(_ messageID: String) -> Bool { calendarLinks.values.contains(messageID) }
+
+    func isAppointmentDismissed(_ messageID: String) -> Bool {
+        (defaults.stringArray(forKey: "appointments.dismissed") ?? []).contains(messageID)
+    }
+
+    func dismissAppointment(_ messageID: String) {
+        var list = defaults.stringArray(forKey: "appointments.dismissed") ?? []
+        list.append(messageID)
+        defaults.set(Array(list.suffix(500)), forKey: "appointments.dismissed")
+    }
+
+    /// Looks for an appointment: an attached invitation first, then booking markup, then the
+    /// text. Runs on the Mac; only an attached .ics file is downloaded (from Fastmail).
+    func appointment(in email: EmailDetail) async -> DetectedAppointment? {
+        if let known = appointmentResults[email.id] { return known }
+        var invitations: [String] = []
+        if let client {
+            for part in email.attachments ?? [] where Self.isCalendarFile(part) {
+                guard let blob = part.blobId, (part.size ?? 0) < 512_000,
+                      let data = try? await client.download(blobId: blob, name: part.name ?? "invite.ics", type: part.type),
+                      let text = String(data: data, encoding: .utf8) else { continue }
+                invitations.append(text)
+            }
+        }
+        let found = await Task.detached(priority: .utility) {
+            AppointmentDetector.detect(email, icsTexts: invitations)
+        }.value
+        appointmentResults[email.id] = found
+        return found
+    }
+
+    static func isCalendarFile(_ part: EmailBodyPart) -> Bool {
+        part.type.lowercased().hasPrefix("text/calendar") || part.type.lowercased() == "application/ics"
+            || (part.name ?? "").lowercased().hasSuffix(".ics")
+    }
+
+    /// Opens the event editor in Calendar, filled in from the appointment.
+    func addToCalendar(_ appointment: DetectedAppointment, from email: EmailDetail) {
+        var notes = appointment.notes ?? ""
+        if let number = appointment.confirmationNumber, !notes.contains(number) {
+            notes += (notes.isEmpty ? "" : "\n") + "Confirmation: \(number)"
+        }
+        newEvent = EventDraft(title: appointment.title, start: appointment.start, mailID: email.id,
+                              end: appointment.resolvedEnd(), allDay: appointment.allDay,
+                              location: appointment.location ?? "", notes: notes)
+        workspace = .calendar
     }
 
     func calendarMessage(for eventID: String) -> String? {

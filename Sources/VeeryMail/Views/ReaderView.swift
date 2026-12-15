@@ -181,6 +181,105 @@ struct AISummaryBox: View {
     }
 }
 
+/// "Appointment found": when a confirmation email holds a date and time (or an invitation),
+/// offers to add it to the calendar. Nothing is added until you check the details and save.
+struct AppointmentBanner: View {
+    @Environment(MailStore.self) private var store
+    let email: EmailDetail
+    let palette: ReaderPalette
+    @State private var found: DetectedAppointment?
+    @State private var dismissed = false
+
+    var body: some View {
+        Group {
+            if let found, !dismissed, store.suggestsAppointments {
+                card(found)
+            }
+        }
+        .task(id: email.id) {
+            dismissed = store.isAppointmentDismissed(email.id)
+            guard store.suggestsAppointments, !dismissed else { return }
+            found = await store.appointment(in: email)
+        }
+    }
+
+    private func card(_ a: DetectedAppointment) -> some View {
+        let added = store.isAppointmentAdded(email.id)
+        return HStack(alignment: .top, spacing: Theme.Space.m) {
+            Image(systemName: added ? "calendar.badge.checkmark" : "calendar.badge.plus")
+                .font(.system(size: 20))
+                .foregroundStyle(palette.accent)
+                .frame(width: 26)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(heading(a, added: added))
+                    .font(Theme.Typeface.meta.weight(.semibold))
+                    .foregroundStyle(palette.secondary)
+                Text(a.title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(palette.text)
+                    .lineLimit(2)
+                Text(Self.when(a))
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(palette.text)
+                if let location = a.location {
+                    Label(location, systemImage: "mappin.and.ellipse")
+                        .font(Theme.Typeface.meta)
+                        .foregroundStyle(palette.secondary)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: Theme.Space.s)
+            VStack(alignment: .trailing, spacing: 6) {
+                if added {
+                    Button("Show in Calendar") { store.workspace = .calendar }
+                } else {
+                    Button("Add to Calendar…") { store.addToCalendar(a, from: email) }
+                        .primaryButton()
+                        .help("Opens the event with these details filled in, so you can check them before saving")
+                }
+                if !added {
+                    Button("Not an appointment") {
+                        store.dismissAppointment(email.id)
+                        dismissed = true
+                    }
+                    .buttonStyle(.plain)
+                    .font(Theme.Typeface.meta)
+                    .foregroundStyle(palette.secondary)
+                }
+            }
+            .controlSize(.small)
+        }
+        .padding(Theme.Space.m)
+        .frame(maxWidth: Theme.Space.readingWidth, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(palette.accent.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.accent.opacity(0.3)))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(heading(a, added: added)): \(a.title), \(Self.when(a))")
+    }
+
+    private func heading(_ a: DetectedAppointment, added: Bool) -> String {
+        if added { return "IN YOUR CALENDAR" }
+        switch a.source {
+        case .invitation: return "CALENDAR INVITATION"
+        case .structuredData: return "RESERVATION FOUND"
+        case .text: return "APPOINTMENT FOUND"
+        }
+    }
+
+    /// "Wed, Jan 6, 2027 · 2:30 – 3:30 PM" or "Sat, Dec 19 · All day".
+    static func when(_ a: DetectedAppointment) -> String {
+        let sameYear = Calendar.current.isDate(a.start, equalTo: Date(), toGranularity: .year)
+        let day = sameYear ? a.start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+                           : a.start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().year())
+        if a.allDay { return day + " · All day" }
+        let end = a.resolvedEnd()
+        let range = a.end == nil ? a.start.formatted(date: .omitted, time: .shortened)
+            : (a.start..<end).formatted(.interval.hour().minute())
+        return day + " · " + range
+    }
+}
+
 // MARK: - One message on the sheet
 
 struct MessageSection: View {
@@ -203,6 +302,7 @@ struct MessageSection: View {
                 .contentShape(Rectangle())
                 .onTapGesture { onToggle?() }
             if isExpanded {
+                AppointmentBanner(email: email, palette: palette)
                 if let html = prepared.html, !(htmlUnavailable && !allowRemote) {
                     if !allowRemote && prepared.hasRemote {
                         // Privacy status with its action right beside it.
@@ -264,8 +364,14 @@ struct MessageSection: View {
                 }
             }
             Button("Create Event from Email…") {
-                store.newEvent = EventDraft(title: email.subject ?? "", mailID: email.id)
-                store.workspace = .calendar
+                Task {
+                    if let found = await store.appointment(in: email) {
+                        store.addToCalendar(found, from: email)
+                    } else {
+                        store.newEvent = EventDraft(title: email.subject ?? "", mailID: email.id)
+                        store.workspace = .calendar
+                    }
+                }
             }
             if UnsubscribePolicy.option(for: email) != .none {
                 Divider()

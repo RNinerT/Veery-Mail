@@ -7,6 +7,11 @@ struct EventDraft: Identifiable {
     var title = ""
     var start = Date()
     var mailID: String?
+    /// Filled in when the draft comes from an appointment found in an email.
+    var end: Date?
+    var allDay = false
+    var location = ""
+    var notes = ""
 }
 
 struct AgendaEvent: Identifiable {
@@ -446,6 +451,7 @@ struct CalendarView: View {
             demoEvents.append(AgendaEvent(id: UUID().uuidString, title: values.title, start: values.start,
                                           end: values.end, allDay: values.allDay, calendarName: "Sample Calendar",
                                           color: .blue, location: values.location, notes: values.notes, relatedMessage: mailID))
+            if let mailID { mail.linkCalendarEvent(UUID().uuidString, to: mailID) }
         } else {
             guard let service = mail.fastmailCalendar else { throw JMAPError.notConnected }
             guard let target = calendars.first(where: { $0.id == values.calendarID }) else {
@@ -487,12 +493,17 @@ private struct EventEditor: View {
     let calendars: [FastmailCalendarCollection]
     let isDemo: Bool
     let save: (EventValues) async throws -> Void
+    private let fromEmail: Bool
 
     init(draft: EventDraft, calendars: [FastmailCalendarCollection], defaultCalendar: FastmailCalendarCollection?, isDemo: Bool,
          save: @escaping (EventValues) async throws -> Void) {
         _title = State(initialValue: draft.title)
         _start = State(initialValue: draft.start)
-        _end = State(initialValue: draft.start.addingTimeInterval(1800))
+        _end = State(initialValue: draft.end ?? draft.start.addingTimeInterval(1800))
+        _allDay = State(initialValue: draft.allDay)
+        _location = State(initialValue: draft.location)
+        _notes = State(initialValue: draft.notes)
+        fromEmail = draft.mailID != nil
         _destination = State(initialValue: calendars.first { $0.id == defaultCalendar?.id }?.id
                              ?? calendars.first?.id ?? "")
         self.calendars = calendars
@@ -503,7 +514,11 @@ private struct EventEditor: View {
     var body: some View {
         let components: DatePickerComponents = allDay ? [.date] : [.date, .hourAndMinute]
         VStack(alignment: .leading, spacing: 12) {
-            Text("New Event").font(.title2)
+            Text(fromEmail ? "Add to Calendar" : "New Event").font(.title2)
+            if fromEmail {
+                Text("Filled in from the email. Check the details before saving.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             Form {
                 TextField("Title", text: $title)
                 if !isDemo {
