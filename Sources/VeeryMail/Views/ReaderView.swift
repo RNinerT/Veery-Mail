@@ -191,7 +191,10 @@ struct AppointmentBanner: View {
     @State private var dismissed = false
 
     var body: some View {
-        Group {
+        // The lookup hangs off a zero-height view that always exists: on an empty view
+        // (nothing found yet) SwiftUI never runs .task, so the card would never appear.
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear.frame(height: 0)
             if let found, !dismissed, store.suggestsAppointments {
                 card(found)
             }
