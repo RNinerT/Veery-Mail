@@ -60,7 +60,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$APP/Contents/Info.plist"
 
       - name: Download disk image (test build, not signed)
-        if: matrix.os == 'macos-15'
+        if: matrix.os == 'macos-latest'
         run: ./scripts/release.sh --unsigned 2>&1 | tee dmg.log
 
       - name: Launch smoke test (Mail, compose, Contacts, and Calendar)
