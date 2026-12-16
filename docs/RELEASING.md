@@ -2,26 +2,45 @@
 
 Everyday builds: `./scripts/build-app.sh` (ad-hoc signed, for your own Mac). CI (`.github/workflows/ci.yml`) builds, runs `swift test`, bundles and verifies the app on macOS 15, the latest macOS, and an Intel Mac (macos-15-intel) for every push; the bundle must be universal (arm64 + x86_64).
 
-## Signed, notarized download
+## Signed, notarized download (.dmg)
 
-Requires an Apple Developer Program membership (the account holder enrolls and creates the certificate; that step is yours).
+The result is `build/Veery-Mail-<version>.dmg`: one universal app (Apple silicon and Intel, macOS 14+), signed with your Developer ID, notarized by Apple and stapled. People open the disk image, drag Veery Mail onto the Applications shortcut, and it opens with no "unverified developer" warning.
 
-1. In Xcode → Settings → Accounts, or developer.apple.com → Certificates, create a **Developer ID Application** certificate and install it in your login keychain.
-2. Store notarization credentials once (prompts for an app-specific password from appleid.apple.com):
+### One-time setup (about an hour, plus Apple's approval)
 
-   ```bash
-   xcrun notarytool store-credentials "veery-notary" --apple-id "<APPLE_ID>" --team-id "<TEAM_ID>"
-   ```
-
-3. Build, sign, notarize and staple:
+1. **Join the Apple Developer Program** at developer.apple.com/programs ($99/year). Apple verifies your identity, usually within a day or two.
+2. **Install Xcode** from the Mac App Store, open it once, then point the command-line tools at it:
 
    ```bash
-   DEVELOPER_ID="Developer ID Application: <NAME> (<TEAM_ID>)" NOTARY_PROFILE=veery-notary ./scripts/release.sh
+   sudo xcode-select -s /Applications/Xcode.app
    ```
 
-   The result is `build/Veery-Mail.zip`, a universal (Apple silicon + Intel) app with hardened runtime, a stapled notarization ticket and a passing `spctl` assessment.
+3. **Create your Developer ID certificate.** In Xcode: **Settings → Accounts → +**, sign in with your Apple ID, select your team, **Manage Certificates… → + → Developer ID Application**. It is saved in your login keychain. Check that it's there and copy its full name:
 
-Or run **Actions → Release → Run workflow** after adding the secrets listed at the top of `.github/workflows/release.yml`. It uploads the zip as a workflow artifact; publishing a GitHub release is left to you.
+   ```bash
+   security find-identity -v -p codesigning | grep "Developer ID Application"
+   ```
+
+4. **Create an app-specific password** at account.apple.com → **Sign-In and Security → App-Specific Passwords** (name it "Veery notarization").
+5. **Save the notarization login in your keychain** (it asks for that app-specific password; your Team ID is on developer.apple.com → Account → Membership details):
+
+   ```bash
+   xcrun notarytool store-credentials veery-notary --apple-id "<YOUR_APPLE_ID_EMAIL>" --team-id "<TEAM_ID>"
+   ```
+
+### Each release
+
+```bash
+DEVELOPER_ID="Developer ID Application: <Your Name> (<TEAM_ID>)" NOTARY_PROFILE=veery-notary ./scripts/release.sh
+```
+
+It builds, signs, makes the disk image, sends it to Apple (usually a few minutes), staples the approval, checks it the way a downloaded copy is checked, and prints the SHA-256. Share the .dmg however you like (a GitHub release, a file host, email). Raise the version in `Resources/Info.plist` (and `OAuthClientInfo.softwareVersion` in `Sources/VeeryMailCore/OAuth.swift`) before each release.
+
+`./scripts/release.sh --unsigned` makes the same disk image without an Apple account, for testing the packaging; macOS warns when that copy is opened. CI builds it on every push.
+
+### Or from GitHub Actions
+
+After the one-time setup, export the certificate from Keychain Access (**My Certificates** → right-click **Developer ID Application** → **Export…** as .p12 with a password) and add these repository secrets (**Settings → Secrets and variables → Actions**): `DEVELOPER_ID_P12_BASE64` (`base64 -i cert.p12 | pbcopy`), `DEVELOPER_ID_P12_PASSWORD`, `DEVELOPER_ID`, `NOTARY_APPLE_ID`, `NOTARY_TEAM_ID`, `NOTARY_PASSWORD` (the app-specific password). Then **Actions → Release → Run workflow**; the notarized .dmg is attached to the run. Nothing is published automatically.
 
 ## Before a public release
 

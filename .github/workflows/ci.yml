@@ -59,6 +59,10 @@ jobs:
           [[ "$ARCHS" == *arm64* && "$ARCHS" == *x86_64* ]] || { echo "::error::Expected a universal binary"; exit 1; }
           /usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$APP/Contents/Info.plist"
 
+      - name: Download disk image (test build, not signed)
+        if: matrix.os == 'macos-15'
+        run: ./scripts/release.sh --unsigned 2>&1 | tee dmg.log
+
       - name: Launch smoke test (Mail, compose, Contacts, and Calendar)
         timeout-minutes: 5
         run: |

@@ -1,6 +1,6 @@
 # Signed, notarized release build. Runs only when started by hand (Actions → Release → Run workflow)
 # and only if the signing secrets below have been added to the repository. Nothing is published:
-# the zip is uploaded as a workflow artifact for you to check and attach to a release yourself.
+# the signed, notarized .dmg is uploaded as a workflow artifact for you to check and share yourself.
 #
 # Repository secrets to add (Settings → Secrets and variables → Actions):
 #   DEVELOPER_ID_P12_BASE64   base64 of your "Developer ID Application" certificate exported as .p12
@@ -54,11 +54,12 @@ jobs:
         env:
           DEVELOPER_ID: ${{ secrets.DEVELOPER_ID }}
           NOTARY_PROFILE: veery-notary
+          NOTARY_KEYCHAIN: ${{ runner.temp }}/release.keychain-db
         run: ./scripts/release.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Veery-Mail
-          path: build/Veery-Mail.zip
+          path: build/Veery-Mail-*.dmg
       - name: Remove temporary keychain
         if: always()
         run: security delete-keychain "$RUNNER_TEMP/release.keychain-db" || true
