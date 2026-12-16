@@ -87,6 +87,9 @@ final class MailStore {
     var totalInSource: Int?
     var isLoadingList = false
     var selection: Set<String> = []
+    /// The message list's keyboard cursor (last row clicked or moved to) and whether the list has focus.
+    var listCursorId: String?
+    var listFocused = false
     var thread: [EmailDetail] = []
     /// Messages that were unread when the conversation was opened (shown expanded).
     var expandedOnOpen: Set<String> = []

@@ -282,13 +282,11 @@ struct InboxListView: View {
     private var listFormat = ListFormatStorage()
     @FocusState private var focused: Bool
     /// The keyboard cursor: the last row clicked or moved to. Shift-click ranges start here.
-    @State private var cursorId: String?
 
     var body: some View {
         let format = listFormat.format
         let outgoing = store.showsRecipients
         let sections = DaySection.group(store.messages)
-        let single = store.selection.count == 1
         VStack(spacing: 0) {
             header
             if case .search(let text) = store.source {
@@ -309,11 +307,7 @@ struct InboxListView: View {
                                 .padding(.bottom, Theme.Space.s)
                                 .accessibilityAddTraits(.isHeader)
                             ForEach(section.rows) { row in
-                                let selected = store.selection.contains(row.id)
-                                InboxRow(row: row, format: format, showRecipients: outgoing,
-                                         isOpen: selected && single,
-                                         isSelected: selected && !single,
-                                         isCursor: focused && cursorId == row.id && !(selected && single))
+                                InboxRow(row: row, format: format, showRecipients: outgoing)
                                     .onTapGesture { click(row) }
                                     .simultaneousGesture(TapGesture(count: 2).onEnded { _ in store.openDraft(row) })
                                     .contextMenu { RowContextMenu(rows: contextRows(for: row)) }
@@ -328,7 +322,7 @@ struct InboxListView: View {
                 .onChange(of: store.selection) { _, new in
                     store.selectionChanged()
                     if new.count == 1, let id = new.first {
-                        cursorId = id
+                        store.listCursorId = id
                         proxy.scrollTo(id)   // no anchor: the smallest scroll that shows the whole row
                     }
                 }
@@ -341,6 +335,7 @@ struct InboxListView: View {
         .focused($focused)
         .onKeyPress(phases: [.down, .repeat], action: handleKey)
         .onAppear { focused = true }
+        .onChange(of: focused, initial: true) { _, isFocused in store.listFocused = isFocused }
         // Give the keyboard back to the list when a sheet closes.
         .onChange(of: store.showCommandPalette) { _, showing in if !showing { focused = true } }
         .onChange(of: store.showMaskedEmail) { _, showing in if !showing { focused = true } }
@@ -391,9 +386,9 @@ struct InboxListView: View {
         let flags = NSApp.currentEvent?.modifierFlags ?? []
         if flags.contains(.command) {
             if store.selection.contains(row.id) { store.selection.remove(row.id) } else { store.selection.insert(row.id) }
-            cursorId = row.id
+            store.listCursorId = row.id
         } else if flags.contains(.shift),
-                  let anchor = cursorId ?? store.selection.first,
+                  let anchor = store.listCursorId ?? store.selection.first,
                   let a = store.messages.firstIndex(where: { $0.id == anchor }),
                   let b = store.messages.firstIndex(where: { $0.id == row.id }) {
             store.selection = Set(store.messages[min(a, b)...max(a, b)].map(\.id))
@@ -402,7 +397,7 @@ struct InboxListView: View {
             // shows unread, mark it read now.
             if store.selection == [row.id] { store.markOpenRowRead(row) }
             store.selection = [row.id]
-            cursorId = row.id
+            store.listCursorId = row.id
         }
     }
 
@@ -420,9 +415,6 @@ struct InboxRow: View {
     let row: EmailSummary
     let format: ListFormat
     let showRecipients: Bool
-    let isOpen: Bool
-    let isSelected: Bool
-    let isCursor: Bool
     @State private var hovering = false
     /// Quick actions appear only after the pointer rests on a row, so an ordinary click always
     /// opens the message instead of landing on a button that appeared under the pointer.
@@ -430,6 +422,12 @@ struct InboxRow: View {
     @State private var hoverTask: Task<Void, Never>?
     @AppStorage("list.quickActions") private var quickActionsEnabled = true
     private var isSearch: Bool { if case .search = store.source { return true } else { return false } }
+
+    // Each row reads the selection itself, so a click redraws every visible row. Passing these
+    // in from the lazy list let rows already on screen keep showing an old selection.
+    private var isOpen: Bool { store.selection.count == 1 && store.selection.contains(row.id) }
+    private var isSelected: Bool { store.selection.count > 1 && store.selection.contains(row.id) }
+    private var isCursor: Bool { store.listFocused && store.listCursorId == row.id && !isOpen }
 
     private var fill: Color {
         if isOpen { return Theme.accent.opacity(0.16) }

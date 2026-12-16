@@ -4,7 +4,7 @@ name: UI probe
 on:
   workflow_dispatch:
   push:
-    branches: ["claude/search-*", "claude/appointments-*"]
+    branches: ["claude/search-*", "claude/appointments-*", "claude/row-highlight-*"]
 jobs:
   probe:
     runs-on: macos-15
@@ -19,11 +19,19 @@ jobs:
           "$BIN" -demo YES > app.log 2>&1 &
           sleep 12
           swiftc -O scripts/ui-probe/click.swift -o click
+          swiftc -O scripts/ui-probe/scroll.swift -o scroll
           shot() { sleep 1.2; screencapture -x "probe-$1.png"; }
           shot 0-start
-          ./click 360 224; shot 1-dentist-email-banner
           swiftc -O scripts/ui-probe/keys.swift -o keys
-          ./keys opt-cmd-a; sleep 3; shot 2-add-to-calendar-editor
+          # Highlight follows every click, including after scrolling the list.
+          ./click 360 224; shot 1-first-row
+          ./click 360 356; shot 2-third-row
+          ./click 360 290; shot 3-second-row
+          ./click 360 488; ./click 360 224; ./click 360 422; shot 4-rapid-three-clicks
+          ./scroll 400 450 -8; sleep 0.5; ./click 360 450; shot 5-after-scroll
+          ./scroll 400 450 8; sleep 0.5; ./click 360 290; shot 6-scrolled-back
+          # Compose: the attachment tray, empty and with a file added.
+          ./keys cmd-n; sleep 2; shot 7-compose-tray
       - uses: actions/upload-artifact@v4
         if: always()
         with:

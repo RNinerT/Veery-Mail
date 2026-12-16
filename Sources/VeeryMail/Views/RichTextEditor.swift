@@ -212,10 +212,25 @@ struct RichTextEditor: NSViewRepresentable {
     let controller: RichTextController
     let initialRTF: Data?
     let initialText: String
+    /// Files dropped on the message body become attachments instead of text.
+    var onFileDrop: ([URL]) -> Void = { _ in }
+    /// True while files are dragged over the body, so the window can show where they'll go.
+    var onFileDragTargeted: (Bool) -> Void = { _ in }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
-        let tv = scroll.documentView as! NSTextView
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .noBorder
+        let tv = AttachingTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        tv.minSize = NSSize(width: 0, height: 0)
+        tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        tv.isVerticallyResizable = true
+        tv.isHorizontallyResizable = false
+        tv.autoresizingMask = [.width]
+        tv.textContainer?.widthTracksTextView = true
+        scroll.documentView = tv
+        tv.onFileDrop = onFileDrop
+        tv.onFileDragTargeted = onFileDragTargeted
         tv.isRichText = true
         tv.allowsUndo = true
         tv.importsGraphics = false
@@ -244,6 +259,10 @@ struct RichTextEditor: NSViewRepresentable {
 
     func updateNSView(_ view: NSScrollView, context: Context) {
         controller.textView = view.documentView as? NSTextView
+        if let tv = view.documentView as? AttachingTextView {
+            tv.onFileDrop = onFileDrop
+            tv.onFileDragTargeted = onFileDragTargeted
+        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(controller) }
@@ -324,5 +343,53 @@ enum HTMLExporter {
     static func hex(_ color: NSColor) -> String? {
         guard color != NSColor.textColor, let c = color.usingColorSpace(.sRGB) else { return nil }
         return String(format: "#%02X%02X%02X", Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+    }
+}
+
+/// A text view that hands dropped files to the compose window as attachments. A plain
+/// NSTextView would paste a file's path or icon into the message instead.
+final class AttachingTextView: NSTextView {
+    var onFileDrop: ([URL]) -> Void = { _ in }
+    var onFileDragTargeted: (Bool) -> Void = { _ in }
+
+    private static let fileOptions: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+
+    private func files(_ sender: NSDraggingInfo) -> [URL] {
+        (sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: Self.fileOptions) as? [URL]) ?? []
+    }
+
+    override var acceptableDragTypes: [NSPasteboard.PasteboardType] {
+        var types = super.acceptableDragTypes
+        if !types.contains(.fileURL) { types.append(.fileURL) }
+        return types
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        if !files(sender).isEmpty { onFileDragTargeted(true); return .copy }
+        return super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        if !files(sender).isEmpty { return .copy }
+        return super.draggingUpdated(sender)
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        onFileDragTargeted(false)
+        super.draggingExited(sender)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urls = files(sender)
+        onFileDragTargeted(false)
+        guard !urls.isEmpty else { return super.performDragOperation(sender) }
+        onFileDrop(urls)
+        return true
+    }
+
+    override func concludeDragOperation(_ sender: NSDraggingInfo?) {
+        onFileDragTargeted(false)
+        if let sender, !files(sender).isEmpty { return }
+        super.concludeDragOperation(sender)
     }
 }

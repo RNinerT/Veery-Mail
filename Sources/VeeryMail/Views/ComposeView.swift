@@ -48,6 +48,8 @@ struct ComposeView: View {
     @State private var aiTask: Task<Void, Never>?
     @State private var syncTask: Task<Void, Never>?
     @State private var guardInstalled = false
+    @State private var bodyDropTargeted = false
+    @State private var trayDropTargeted = false
     @AppStorage("ai.enabled") private var aiEnabled = false
     /// Settings → General → Sending. HTML (with a plain-text copy) unless the user picks plain text.
     @AppStorage("compose.html") private var composeHTML = true
@@ -67,12 +69,12 @@ struct ComposeView: View {
             if aiEnabled || store.isDemo { aiBar }
             Divider()
             RichTextEditor(controller: controller, initialRTF: draft.wrappedValue.bodyRTF,
-                           initialText: draft.wrappedValue.body)
-                .dropDestination(for: URL.self) { urls, _ in attach(urls); return true }
-            if !draft.wrappedValue.allAttachments.isEmpty || uploading > 0 {
-                Divider()
-                attachmentList
-            }
+                           initialText: draft.wrappedValue.body,
+                           onFileDrop: { attach($0) },
+                           onFileDragTargeted: { bodyDropTargeted = $0 })
+                .overlay { if bodyDropTargeted { dropOverlay } }
+            Divider()
+            attachmentTray
             Divider()
             footer
         }
@@ -308,33 +310,97 @@ struct ComposeView: View {
 
     // MARK: Attachments and footer
 
-    private var attachmentList: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack {
-                ForEach(draft.wrappedValue.allAttachments) { a in
-                    HStack(spacing: 4) {
-                        Image(systemName: "paperclip").accessibilityHidden(true)
-                        Text(a.name).lineLimit(1)
-                        Text(ByteCountFormatter.string(fromByteCount: Int64(a.size), countStyle: .file))
-                            .foregroundStyle(.secondary)
-                        Button {
-                            draft.wrappedValue.attachments.removeAll { $0.blobId == a.blobId }
-                            draft.wrappedValue.forwardedAttachments.removeAll { $0.blobId == a.blobId }
-                        } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Remove \(a.name)")
+    /// Always visible: drop files here (or anywhere on the message) to attach them. Attached
+    /// files appear here as removable chips.
+    private var attachmentTray: some View {
+        let files = draft.wrappedValue.allAttachments
+        let active = trayDropTargeted || bodyDropTargeted
+        return HStack(spacing: 8) {
+            if files.isEmpty && uploading == 0 {
+                Image(systemName: active ? "arrow.down.doc.fill" : "paperclip")
+                    .foregroundStyle(active ? Theme.accent : Color.secondary)
+                    .accessibilityHidden(true)
+                Text(active ? "Drop to attach" : "Drag files here to attach them")
+                    .foregroundStyle(active ? Theme.accent : Color.secondary)
+                Button("Choose Files…") { importing = true }
+                    .buttonStyle(.link)
+                Spacer(minLength: 0)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(files) { a in
+                            HStack(spacing: 4) {
+                                Image(systemName: Self.symbol(for: a)).accessibilityHidden(true)
+                                Text(a.name).lineLimit(1).truncationMode(.middle).frame(maxWidth: 220)
+                                Text(ByteCountFormatter.string(fromByteCount: Int64(a.size), countStyle: .file))
+                                    .foregroundStyle(.secondary)
+                                Button {
+                                    draft.wrappedValue.attachments.removeAll { $0.blobId == a.blobId }
+                                    draft.wrappedValue.forwardedAttachments.removeAll { $0.blobId == a.blobId }
+                                } label: { Image(systemName: "xmark.circle.fill") }
+                                    .buttonStyle(.plain)
+                                    .foregroundStyle(.secondary)
+                                    .help("Remove")
+                                    .accessibilityLabel("Remove \(a.name)")
+                            }
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(.quaternary, in: Capsule())
+                        }
+                        if uploading > 0 {
+                            ProgressView().controlSize(.small)
+                            Text("Uploading \(uploading)…")
+                        }
+                        Text(active ? "Drop to add more" : "Drop more files here")
+                            .foregroundStyle(active ? Theme.accent : Color.secondary)
                     }
-                    .font(.caption)
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(.quaternary, in: Capsule())
-                }
-                if uploading > 0 {
-                    ProgressView().controlSize(.small)
-                    Text("Uploading \(uploading)…").font(.caption)
+                    .padding(.vertical, 1)
                 }
             }
-            .padding(8)
         }
+        .font(.callout)
+        .padding(.horizontal, 12)
+        .frame(minHeight: 46)
+        .background(active ? Theme.accent.opacity(0.12) : Color.clear)
+        .overlay(RoundedRectangle(cornerRadius: 8)
+            .strokeBorder(active ? Theme.accent : Color.secondary.opacity(0.35),
+                          style: StrokeStyle(lineWidth: active ? 2 : 1, dash: active ? [] : [5, 4]))
+            .padding(6))
+        .contentShape(Rectangle())
+        .dropDestination(for: URL.self) { urls, _ in
+            let fileURLs = urls.filter(\.isFileURL)
+            guard !fileURLs.isEmpty else { return false }
+            attach(fileURLs)
+            return true
+        } isTargeted: { trayDropTargeted = $0 }
+        .animation(.easeOut(duration: 0.12), value: active)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(files.isEmpty ? "Attachments. Drag files here or choose files." : "Attachments, \(files.count)")
+    }
+
+    /// Shown over the message while files are dragged onto it.
+    private var dropOverlay: some View {
+        RoundedRectangle(cornerRadius: 10)
+            .strokeBorder(Theme.accent, style: StrokeStyle(lineWidth: 2, dash: [8, 5]))
+            .background(RoundedRectangle(cornerRadius: 10).fill(Theme.accent.opacity(0.08)))
+            .overlay {
+                Label("Drop to attach", systemImage: "paperclip")
+                    .font(.headline)
+                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(.regularMaterial, in: Capsule())
+            }
+            .padding(10)
+            .allowsHitTesting(false)
+    }
+
+    static func symbol(for a: OutgoingAttachment) -> String {
+        let t = a.type.lowercased()
+        if t.hasPrefix("image/") { return "photo" }
+        if t == "application/pdf" { return "doc.richtext" }
+        if t.hasPrefix("video/") { return "film" }
+        if t.hasPrefix("audio/") { return "waveform" }
+        if t.contains("zip") { return "doc.zipper" }
+        return "doc"
     }
 
     private var statusText: String? {
@@ -472,6 +538,16 @@ struct ComposeView: View {
     }
 
     private func attach(_ urls: [URL]) {
+        if store.isDemo {
+            // Demo mode has no server: list the files without uploading them.
+            for url in urls {
+                let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+                draft.wrappedValue.attachments.append(OutgoingAttachment(blobId: "demo-\(UUID().uuidString)",
+                                                                         name: url.lastPathComponent, type: type, size: size))
+            }
+            return
+        }
         guard let client = store.client else { return problem = "Attachments need a connection to Fastmail." }
         for url in urls {
             uploading += 1
