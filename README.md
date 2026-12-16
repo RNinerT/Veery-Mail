@@ -174,15 +174,17 @@ Support: <SUPPORT_EMAIL_PLACEHOLDER>
 4. Choose **Sign in with Fastmail**. Your browser opens Fastmail's own sign-in page; approve access there, then return to Veery Mail. Veery Mail never sees your password.
 5. To remove Veery Mail's access later: Fastmail **Settings → Privacy & Security → Connected apps & API tokens**, then remove Veery Mail. Signing out in Veery Mail (Settings → General) also revokes its sign-in and deletes its cached mail from your Mac.
 
-Requires macOS 14 (Sonoma) or later. Privacy policy: [docs/PRIVACY.md](docs/PRIVACY.md). User agreement: [docs/TERMS.md](docs/TERMS.md).
+Requires macOS 14 (Sonoma) or later, on an Apple silicon or Intel Mac. Privacy policy: [docs/PRIVACY.md](docs/PRIVACY.md). User agreement: [docs/TERMS.md](docs/TERMS.md).
 
 ## Development setup
 
 ```bash
-./scripts/build-app.sh      # produces "build/Veery Mail.app" (ad-hoc signed)
+./scripts/build-app.sh      # produces "build/Veery Mail.app" (ad-hoc signed; universal when Xcode is installed)
 open "build/Veery Mail.app"
 swift test                  # core library tests
 ```
+
+**Apple silicon and Intel.** With the full Xcode app installed, `build-app.sh` makes a universal app that runs on both kinds of Mac, so one build can be copied to any Mac on macOS 14 or later. With only the Command Line Tools (`xcode-select --install`) it builds for the Mac it runs on. Force either with `VEERY_ARCH=universal` or `VEERY_ARCH=native`; the script prints which it built.
 
 For development you can also use `swift run VeeryMail`, or open `Package.swift` in Xcode and press ⌘R. When run outside an app bundle, notifications are turned off. Signed, notarized releases: see [docs/RELEASING.md](docs/RELEASING.md). CI (`.github/workflows/ci.yml`) builds, tests and bundles on macOS runners for every push.
 

@@ -20,7 +20,8 @@ jobs:
         # The package's macOS 14 deployment target is still enforced at compile time
         # (API availability checks); running on macOS 14 itself needs a local or
         # self-hosted machine (see docs/RELEASING.md).
-        os: [macos-15, macos-latest]
+        # macos-15-intel is an Intel (x86_64) Mac: the app is built, tested and launched there too.
+        os: [macos-15, macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     defaults:
@@ -52,7 +53,10 @@ jobs:
           APP="build/Veery Mail.app"
           plutil -lint "$APP/Contents/Info.plist"
           codesign --verify --deep --strict --verbose=2 "$APP"
-          lipo -archs "$APP/Contents/MacOS/VeeryMail"
+          ARCHS="$(lipo -archs "$APP/Contents/MacOS/VeeryMail")"
+          echo "Architectures: $ARCHS (this runner: $(uname -m))"
+          # Hosted runners have Xcode, so the bundle must be universal.
+          [[ "$ARCHS" == *arm64* && "$ARCHS" == *x86_64* ]] || { echo "::error::Expected a universal binary"; exit 1; }
           /usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$APP/Contents/Info.plist"
 
       - name: Launch smoke test (Mail, compose, Contacts, and Calendar)

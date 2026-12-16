@@ -1,6 +1,6 @@
 # Releasing Veery Mail
 
-Everyday builds: `./scripts/build-app.sh` (ad-hoc signed, for your own Mac). CI (`.github/workflows/ci.yml`) builds, runs `swift test`, bundles and verifies the app on macOS 15 and the latest macOS runner for every push.
+Everyday builds: `./scripts/build-app.sh` (ad-hoc signed, for your own Mac). CI (`.github/workflows/ci.yml`) builds, runs `swift test`, bundles and verifies the app on macOS 15, the latest macOS, and an Intel Mac (macos-15-intel) for every push; the bundle must be universal (arm64 + x86_64).
 
 ## Signed, notarized download
 
