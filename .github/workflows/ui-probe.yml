@@ -23,15 +23,8 @@ jobs:
           shot() { sleep 1.2; screencapture -x "probe-$1.png"; }
           shot 0-start
           swiftc -O scripts/ui-probe/keys.swift -o keys
-          # Highlight follows every click, including after scrolling the list.
-          ./click 360 224; shot 1-first-row
-          ./click 360 356; shot 2-third-row
-          ./click 360 290; shot 3-second-row
-          ./click 360 488; ./click 360 224; ./click 360 422; shot 4-rapid-three-clicks
-          ./scroll 400 450 -8; sleep 0.5; ./click 360 450; shot 5-after-scroll
-          ./scroll 400 450 8; sleep 0.5; ./click 360 290; shot 6-scrolled-back
-          # Compose: the attachment tray, empty and with a file added.
-          ./keys cmd-n; sleep 2; shot 7-compose-tray
+          ./keys cmd-comma; sleep 2; shot 1-settings-general
+          ./scroll 500 500 -10; sleep 1; shot 2-settings-scrolled
       - uses: actions/upload-artifact@v4
         if: always()
         with:

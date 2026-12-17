@@ -19,6 +19,7 @@ case "cmd-f": post(3, flags: .maskCommand)
 case "return": post(36)
 case "escape": post(53)
 case "down": post(125)
+case "cmd-comma": post(43, flags: .maskCommand)
 case "cmd-n": post(45, flags: .maskCommand)
 case "opt-cmd-a": post(0, flags: [.maskCommand, .maskAlternate])
 default: break
