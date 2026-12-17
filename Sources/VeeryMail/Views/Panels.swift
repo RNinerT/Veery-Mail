@@ -474,6 +474,7 @@ struct GeneralSettings: View {
                 Text("The Contacts tab uses your Fastmail address book. Veery Mail caches names and email addresses on this Mac for suggestions.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            SoftwareUpdateSection()
             Section("Account") {
                 if let user = store.client?.session?.username {
                     LabeledContent("Signed in as", value: user)
@@ -684,6 +685,36 @@ struct StyleEditor: View {
             HStack {
                 Spacer()
                 Button("Reset \(element.label) Style") { style = element.defaultStyle }
+            }
+        }
+    }
+}
+
+/// Settings → General → Software Update.
+struct SoftwareUpdateSection: View {
+    @Bindable private var updates = UpdateManager.shared
+
+    var body: some View {
+        Section("Software Update") {
+            LabeledContent("Version", value: updates.version)
+            if updates.isAvailable {
+                Toggle("Check for updates automatically", isOn: $updates.checksAutomatically)
+                Toggle("Download and install updates automatically", isOn: $updates.downloadsAutomatically)
+                    .disabled(!updates.checksAutomatically)
+                HStack {
+                    Button("Check Now") { updates.checkForUpdates() }
+                        .disabled(!updates.canCheck)
+                    Spacer()
+                    if let last = updates.lastChecked {
+                        Text("Last checked \(last.formatted(.relative(presentation: .named)))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Text("Updates are signed and checked before they're installed. Automatic installs happen when you quit Veery Mail, so nothing interrupts your work.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("This copy was built from source, so it doesn’t update itself. The signed download updates automatically.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
     }

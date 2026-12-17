@@ -57,6 +57,8 @@ jobs:
           echo "Architectures: $ARCHS (this runner: $(uname -m))"
           # Hosted runners have Xcode, so the bundle must be universal.
           [[ "$ARCHS" == *arm64* && "$ARCHS" == *x86_64* ]] || { echo "::error::Expected a universal binary"; exit 1; }
+          test -d "$APP/Contents/Frameworks/Sparkle.framework" || { echo "::error::Sparkle.framework missing"; exit 1; }
+          otool -l "$APP/Contents/MacOS/VeeryMail" | grep -q "@executable_path/../Frameworks" || { echo "::error::Missing Frameworks rpath"; exit 1; }
           /usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$APP/Contents/Info.plist"
 
       - name: Download disk image (test build, not signed)
@@ -97,6 +99,9 @@ jobs:
           run_phase calendar-three-days -demo YES -uitest.workspace calendar -calendar.display threeDays || status=1
           run_phase calendar-month -demo YES -uitest.workspace calendar -calendar.display month || status=1
           run_phase calendar-ninety-days -demo YES -uitest.workspace calendar -calendar.display ninetyDays || status=1
+          # The updater as in a signed release (dummy key): Sparkle must start without crashing.
+          VEERY_UPDATE_PUBLIC_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" ./scripts/build-app.sh > /dev/null
+          run_phase updater -demo YES || status=1
           exit $status
 
       - name: Strict concurrency check (warnings only)

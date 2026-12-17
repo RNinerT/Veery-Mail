@@ -9,6 +9,8 @@
 #   NOTARY_APPLE_ID           Apple ID email used for notarization
 #   NOTARY_TEAM_ID            10-character team ID
 #   NOTARY_PASSWORD           app-specific password for that Apple ID
+#   SPARKLE_PRIVATE_KEY       update-signing key from ./scripts/setup-updates.sh --export-private-key
+#                             (optional: without it the release has no update feed)
 name: Release
 on:
   workflow_dispatch:
@@ -55,11 +57,14 @@ jobs:
           DEVELOPER_ID: ${{ secrets.DEVELOPER_ID }}
           NOTARY_PROFILE: veery-notary
           NOTARY_KEYCHAIN: ${{ runner.temp }}/release.keychain-db
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: ./scripts/release.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Veery-Mail
-          path: build/Veery-Mail-*.dmg
+          path: |
+            build/Veery-Mail-*.dmg
+            build/updates/appcast.xml
       - name: Remove temporary keychain
         if: always()
         run: security delete-keychain "$RUNNER_TEMP/release.keychain-db" || true

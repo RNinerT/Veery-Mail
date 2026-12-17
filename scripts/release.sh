@@ -22,6 +22,17 @@ if ! $UNSIGNED; then
 fi
 
 VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)"
+# Public repository that hosts the downloads and the update feed (the code repo is private).
+RELEASES_REPO="${VEERY_RELEASES_REPO:-RNinerT/veery-mail-releases}"
+export VEERY_UPDATE_FEED="https://github.com/$RELEASES_REPO/releases/latest/download/appcast.xml"
+if ! $UNSIGNED; then
+    if [ -s Resources/UpdatePublicKey.txt ]; then
+        export VEERY_UPDATE_PUBLIC_KEY="$(tr -d '[:space:]' < Resources/UpdatePublicKey.txt)"
+    else
+        echo "Note: no Resources/UpdatePublicKey.txt, so this release won't update itself." >&2
+        echo "      Run ./scripts/setup-updates.sh once to turn on automatic updates." >&2
+    fi
+fi
 APP="build/Veery Mail.app"
 DMG="build/Veery-Mail-$VERSION.dmg"
 STAGING="build/dmg"
@@ -33,7 +44,19 @@ ARCHS="$(lipo -archs "$APP/Contents/MacOS/VeeryMail")"
 
 if ! $UNSIGNED; then
     echo "==> Signing the app (hardened runtime, secure timestamp)"
-    codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID" "$APP"
+    sign() { codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID" "$@"; }
+    # Sparkle's helpers are signed from the inside out, then the framework, then the app.
+    SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+    if [ -d "$SPARKLE" ]; then
+        for helper in "$SPARKLE/Versions/B/XPCServices/Installer.xpc" "$SPARKLE/Versions/B/Autoupdate" \
+                      "$SPARKLE/Versions/B/Updater.app"; do
+            [ -e "$helper" ] && sign "$helper"
+        done
+        [ -e "$SPARKLE/Versions/B/XPCServices/Downloader.xpc" ] &&
+            sign --preserve-metadata=entitlements "$SPARKLE/Versions/B/XPCServices/Downloader.xpc"
+        sign "$SPARKLE"
+    fi
+    sign "$APP"
 fi
 codesign --verify --deep --strict --verbose=2 "$APP"
 
@@ -69,4 +92,29 @@ spctl --assess --type execute --verbose=2 "$MOUNT/Veery Mail.app"
 hdiutil detach "$MOUNT" >/dev/null
 
 shasum -a 256 "$DMG"
-echo "Ready to share: $DMG"
+
+# The update feed: appcast.xml lists this version and is signed with the update key from
+# setup-updates.sh (Keychain, or SPARKLE_PRIVATE_KEY in CI). Release notes, if any, go in
+# build/updates/Veery-Mail-<version>.md before running this script.
+if [ -n "${VEERY_UPDATE_PUBLIC_KEY:-}" ]; then
+    echo "==> Writing the update feed"
+    UPDATES="build/updates"
+    mkdir -p "$UPDATES"
+    cp "$DMG" "$UPDATES/"
+    GENERATE="$(find .build/artifacts -type f -path '*Sparkle*/bin/generate_appcast' | head -1)"
+    KEY_ARGS=()
+    if [ -n "${SPARKLE_PRIVATE_KEY:-}" ]; then
+        KEY_FILE="$(mktemp)"; trap 'rm -f "$KEY_FILE"' EXIT
+        printf '%s' "$SPARKLE_PRIVATE_KEY" > "$KEY_FILE"
+        KEY_ARGS=(--ed-key-file "$KEY_FILE")
+    fi
+    "$GENERATE" ${KEY_ARGS[@]+"${KEY_ARGS[@]}"} --download-url-prefix "https://github.com/$RELEASES_REPO/releases/download/v$VERSION/" \
+        --maximum-versions 3 -o "$UPDATES/appcast.xml" "$UPDATES"
+    echo
+    echo "Publish: on github.com/$RELEASES_REPO create release v$VERSION and attach"
+    echo "  $DMG"
+    echo "  $UPDATES/appcast.xml"
+    echo "Copies of Veery Mail will find it within a day, or right away with Check for Updates…"
+else
+    echo "Ready to share: $DMG"
+fi

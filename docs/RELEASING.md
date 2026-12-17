@@ -28,13 +28,23 @@ The result is `build/Veery-Mail-<version>.dmg`: one universal app (Apple silicon
    xcrun notarytool store-credentials veery-notary --apple-id "<YOUR_APPLE_ID_EMAIL>" --team-id "<TEAM_ID>"
    ```
 
+6. **Turn on automatic updates (once).**
+   - On github.com, create a **public** repository named `veery-mail-releases` (it only holds downloads; your code stays private). A different name works too: set `VEERY_RELEASES_REPO=owner/name` when releasing.
+   - Create the update-signing key and commit the public half:
+
+     ```bash
+     ./scripts/setup-updates.sh
+     ```
+
+     The private key stays in your login Keychain. Back it up (Keychain Access → "Private key for signing Sparkle updates" → Export): without it you can't publish updates that existing copies will accept.
+
 ### Each release
 
 ```bash
 DEVELOPER_ID="Developer ID Application: <Your Name> (<TEAM_ID>)" NOTARY_PROFILE=veery-notary ./scripts/release.sh
 ```
 
-It builds, signs, makes the disk image, sends it to Apple (usually a few minutes), staples the approval, checks it the way a downloaded copy is checked, and prints the SHA-256. Share the .dmg however you like (a GitHub release, a file host, email). Raise the version in `Resources/Info.plist` (and `OAuthClientInfo.softwareVersion` in `Sources/VeeryMailCore/OAuth.swift`) before each release.
+It builds, signs, makes the disk image, sends it to Apple (usually a few minutes), staples the approval, checks it the way a downloaded copy is checked, and prints the SHA-256. With updates set up it also writes `build/updates/appcast.xml`. Publish both files: on github.com/RNinerT/veery-mail-releases → **Releases → Draft a new release**, tag `v<version>` (for example `v0.2.0`), attach the .dmg and appcast.xml, and publish. Installed copies pick it up within a day, or immediately with **Check for Updates…**. Put release notes in `build/updates/Veery-Mail-<version>.md` before running the script to show them in the update window. Each release must have a higher `CFBundleVersion` than the last. Share the .dmg however you like (a GitHub release, a file host, email). Raise the version in `Resources/Info.plist` (and `OAuthClientInfo.softwareVersion` in `Sources/VeeryMailCore/OAuth.swift`) before each release.
 
 `./scripts/release.sh --unsigned` makes the same disk image without an Apple account, for testing the packaging; macOS warns when that copy is opened. CI builds it on every push.
 

@@ -15,6 +15,13 @@
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSSupportsAutomaticTermination</key><false/>
+    <!-- Updates (Sparkle). The public key is filled in by scripts/release.sh, so only signed
+         releases update themselves; copies built from source leave it empty. -->
+    <key>SUFeedURL</key><string>https://github.com/RNinerT/veery-mail-releases/releases/latest/download/appcast.xml</string>
+    <key>SUPublicEDKey</key><string></string>
+    <key>SUEnableAutomaticChecks</key><true/>
+    <key>SUAutomaticallyUpdate</key><true/>
+    <key>SUScheduledCheckInterval</key><integer>86400</integer>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>

@@ -41,6 +41,24 @@ cp "$BIN" "$APP/Contents/MacOS/VeeryMail"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
+# Sparkle (software updates) ships as a framework next to the binary; bundle it and let the
+# app find it in Contents/Frameworks.
+FRAMEWORK="$(dirname "$BIN")/Sparkle.framework"
+if [ -d "$FRAMEWORK" ]; then
+    mkdir -p "$APP/Contents/Frameworks"
+    ditto "$FRAMEWORK" "$APP/Contents/Frameworks/Sparkle.framework"
+    install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/VeeryMail" 2>/dev/null || true
+fi
+
+# Only release builds (scripts/release.sh) set the update-signing public key, so copies built
+# from source never update themselves.
+if [ -n "${VEERY_UPDATE_PUBLIC_KEY:-}" ]; then
+    /usr/libexec/PlistBuddy -c "Set :SUPublicEDKey $VEERY_UPDATE_PUBLIC_KEY" "$APP/Contents/Info.plist"
+fi
+if [ -n "${VEERY_UPDATE_FEED:-}" ]; then
+    /usr/libexec/PlistBuddy -c "Set :SUFeedURL $VEERY_UPDATE_FEED" "$APP/Contents/Info.plist"
+fi
+
 # Ad-hoc signature so Keychain and notifications work locally.
 codesign --force --deep --sign - "$APP"
 

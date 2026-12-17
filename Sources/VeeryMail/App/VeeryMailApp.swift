@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // When launched via `swift run` there is no bundle; make it a regular foreground app.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
+        _ = UpdateManager.shared   // starts the scheduled update checks in signed releases
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -114,6 +115,12 @@ struct MailCommands: Commands {
     let store: MailStore
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            if UpdateManager.shared.isAvailable {
+                Button("Check for Updates…") { UpdateManager.shared.checkForUpdates() }
+                    .disabled(!UpdateManager.shared.canCheck)
+            }
+        }
         CommandGroup(replacing: .newItem) {
             Button("New Message") { store.compose() }
                 .keyboardShortcut("n")

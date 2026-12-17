@@ -4,7 +4,7 @@ Veery Mail is an independent native macOS email client for Fastmail accounts. It
 
 Veery Mail is developed independently and has no affiliation with or endorsement from Fastmail. Fastmail is a trademark and service mark of Fastmail Pty Ltd.
 
-- SwiftUI with small AppKit/WebKit pieces. **No third-party dependencies.**
+- SwiftUI with small AppKit/WebKit pieces. One third-party dependency: [Sparkle](https://sparkle-project.org), the standard updater for Mac apps, used only by the signed download.
 - macOS 14 (Sonoma) or later. Builds with Swift 5.10 (Xcode 15.3 or later).
 
 ## Why JMAP makes it fast
@@ -174,7 +174,7 @@ Support: <SUPPORT_EMAIL_PLACEHOLDER>
 4. Choose **Sign in with Fastmail**. Your browser opens Fastmail's own sign-in page; approve access there, then return to Veery Mail. Veery Mail never sees your password.
 5. To remove Veery Mail's access later: Fastmail **Settings → Privacy & Security → Connected apps & API tokens**, then remove Veery Mail. Signing out in Veery Mail (Settings → General) also revokes its sign-in and deletes its cached mail from your Mac.
 
-Requires macOS 14 (Sonoma) or later, on an Apple silicon or Intel Mac. Privacy policy: [docs/PRIVACY.md](docs/PRIVACY.md). User agreement: [docs/TERMS.md](docs/TERMS.md).
+Requires macOS 14 (Sonoma) or later, on an Apple silicon or Intel Mac. The signed download updates itself: it checks daily and installs updates when you quit (Settings → General → Software Update, or Veery Mail → Check for Updates…). Privacy policy: [docs/PRIVACY.md](docs/PRIVACY.md). User agreement: [docs/TERMS.md](docs/TERMS.md).
 
 ## Development setup
 
