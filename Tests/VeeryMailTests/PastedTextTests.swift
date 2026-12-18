@@ -87,7 +87,7 @@ final class PastedTextTests: XCTestCase {
         let source = try html("<p>One</p><p>Two</p><ul><li>A</li><li>B</li></ul><p>Three</p>")
         let clean = PastedText.normalize(source, baseSize: 14).string
         XCTAssertTrue(clean.hasPrefix("One\n\nTwo\n"), clean.debugDescription)
-        XCTAssertTrue(clean.contains("• A\n• B\n"), clean.debugDescription)
+        XCTAssertTrue(clean.contains("• A\n• B\n\nThree"), clean.debugDescription)
         XCTAssertFalse(clean.contains("\n\n\n"), clean.debugDescription)
     }
 

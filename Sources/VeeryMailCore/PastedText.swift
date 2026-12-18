@@ -90,7 +90,7 @@ public enum PastedText {
     }
 
     /// Web pages and documents space paragraphs with paragraph spacing, which is dropped with the
-    /// rest of their paragraph styles. Keep the gap as a blank line (not after list items).
+    /// rest of their paragraph styles. Keep the gap as a blank line (between list items, none).
     static func keepingParagraphGaps(_ text: NSAttributedString) -> NSAttributedString {
         let out = NSMutableAttributedString(attributedString: text)
         var location = 0
@@ -101,7 +101,13 @@ public enum PastedText {
             let style = out.attribute(.paragraphStyle, at: para.location, effectiveRange: nil) as? NSParagraphStyle
             let next = end < ns.length ? ns.paragraphRange(for: NSRange(location: end, length: 0)) : nil
             let nextIsBlank = next.map { ns.substring(with: $0).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? true
-            if let style, style.paragraphSpacing > 0, style.textLists.isEmpty, next != nil, !nextIsBlank,
+            let isList = !(style?.textLists.isEmpty ?? true)
+            let nextStyle = next.flatMap { out.attribute(.paragraphStyle, at: $0.location, effectiveRange: nil) as? NSParagraphStyle }
+            let nextIsList = !(nextStyle?.textLists.isEmpty ?? true)
+            // A gap after a spaced paragraph, and after the last item of a list.
+            let wantsGap = isList ? !nextIsList : (style?.paragraphSpacing ?? 0) > 0
+            let isBlank = ns.substring(with: para).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if wantsGap, !isBlank, next != nil, !nextIsBlank,
                ns.substring(with: para).hasSuffix("\n") {
                 let attrs = out.attributes(at: end - 1, effectiveRange: nil)
                 out.insert(NSAttributedString(string: "\n", attributes: attrs), at: end)
