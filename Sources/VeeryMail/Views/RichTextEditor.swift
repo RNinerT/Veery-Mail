@@ -360,13 +360,32 @@ final class AttachingTextView: NSTextView {
 
     private static let webArchive = NSPasteboard.PasteboardType("Apple Web Archive pasteboard type")
     private static let flatRTFD = NSPasteboard.PasteboardType("NeXT RTFD pasteboard type")
+    private static let legacyHTML = NSPasteboard.PasteboardType("Apple HTML pasteboard type")
 
     /// Rich text pasted or dragged in from elsewhere brings its own ink color (usually black),
     /// highlight and font. Clean it so it matches the message (see PastedText).
+    override func paste(_ sender: Any?) {
+        let pboard = NSPasteboard.general
+        if isRichText, isEditable, let type = pboard.availableType(from: Self.richTypes),
+           insertCleaned(from: pboard, type: type) { return }
+        super.paste(sender)
+    }
+
+    override func readSelection(from pboard: NSPasteboard) -> Bool {
+        if isRichText, let type = pboard.availableType(from: Self.richTypes), insertCleaned(from: pboard, type: type) { return true }
+        return super.readSelection(from: pboard)
+    }
+
     override func readSelection(from pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
-        guard isRichText, let attributed = Self.richText(from: pboard, type: type) else {
-            return super.readSelection(from: pboard, type: type)
-        }
+        if isRichText, insertCleaned(from: pboard, type: type) { return true }
+        return super.readSelection(from: pboard, type: type)
+    }
+
+    /// Richest first, as AppKit prefers them.
+    private static let richTypes: [NSPasteboard.PasteboardType] = [.rtfd, flatRTFD, webArchive, .rtf, .html, legacyHTML]
+
+    private func insertCleaned(from pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+        guard let attributed = Self.richText(from: pboard, type: type) else { return false }
         let text = NSMutableAttributedString(attributedString: PastedText.normalize(attributed, baseSize: RichTextController.baseSize))
         // Pictures aren't pasted into the message (importsGraphics is off); drop their placeholders.
         text.mutableString.replaceOccurrences(of: "\u{FFFC}", with: "", options: [],
@@ -385,7 +404,7 @@ final class AttachingTextView: NSTextView {
         switch type {
         case .rtf: kind = .rtf
         case .rtfd, flatRTFD: kind = .rtfd
-        case .html: kind = .html
+        case .html, legacyHTML: kind = .html
         case webArchive: kind = .webArchive
         default: return nil
         }
