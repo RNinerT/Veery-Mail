@@ -4,7 +4,7 @@ name: UI probe
 on:
   workflow_dispatch:
   push:
-    branches: ["claude/search-*", "claude/appointments-*", "claude/row-highlight-*"]
+    branches: ["claude/search-*", "claude/appointments-*", "claude/row-highlight-*", "claude/paste-*"]
 jobs:
   probe:
     runs-on: macos-15
@@ -23,8 +23,13 @@ jobs:
           shot() { sleep 1.2; screencapture -x "probe-$1.png"; }
           shot 0-start
           swiftc -O scripts/ui-probe/keys.swift -o keys
-          ./keys cmd-comma; sleep 2; shot 1-settings-general
-          ./scroll 500 500 -10; sleep 1; shot 2-settings-scrolled
+          swiftc -O scripts/ui-probe/pasteboard.swift -o pasteboard
+          swiftc -O scripts/ui-probe/window.swift -o window
+          ./keys cmd-n; sleep 3; shot 1-compose
+          ./pasteboard
+          ./window "New Message" 0.5 0.55; sleep 1
+          ./keys cmd-v; sleep 2; shot 2-pasted
+          ./keys type " typed after paste"; sleep 1; shot 3-typed
       - uses: actions/upload-artifact@v4
         if: always()
         with:

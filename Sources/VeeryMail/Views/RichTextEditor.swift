@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import VeeryMailCore
 
 /// Drives one compose window's text view: formatting commands, selection access for AI
 /// rewrites, and export to plain text, RTF and email-safe HTML.
@@ -244,7 +245,10 @@ struct RichTextEditor: NSViewRepresentable {
         scroll.drawsBackground = false
         tv.typingAttributes = [.font: RichTextController.baseFont, .foregroundColor: NSColor.textColor]
         if let rtf = initialRTF, let attributed = NSAttributedString(rtf: rtf, documentAttributes: nil) {
-            tv.textStorage?.setAttributedString(attributed)
+            // RTF stores the text color as a fixed color, so a draft saved in dark mode would
+            // reopen as white on white in light mode. Use the live text color instead.
+            tv.textStorage?.setAttributedString(PastedText.normalize(attributed, baseSize: RichTextController.baseSize,
+                                                                     keepParagraphStyles: true))
         } else {
             tv.string = initialText
             tv.textStorage?.addAttributes([.font: RichTextController.baseFont, .foregroundColor: NSColor.textColor],
@@ -353,6 +357,43 @@ final class AttachingTextView: NSTextView {
     var onFileDragTargeted: (Bool) -> Void = { _ in }
 
     private static let fileOptions: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+
+    private static let webArchive = NSPasteboard.PasteboardType("Apple Web Archive pasteboard type")
+    private static let flatRTFD = NSPasteboard.PasteboardType("NeXT RTFD pasteboard type")
+
+    /// Rich text pasted or dragged in from elsewhere brings its own ink color (usually black),
+    /// highlight and font. Clean it so it matches the message (see PastedText).
+    override func readSelection(from pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+        guard isRichText, let attributed = Self.richText(from: pboard, type: type) else {
+            return super.readSelection(from: pboard, type: type)
+        }
+        let text = NSMutableAttributedString(attributedString: PastedText.normalize(attributed, baseSize: RichTextController.baseSize))
+        // Pictures aren't pasted into the message (importsGraphics is off); drop their placeholders.
+        text.mutableString.replaceOccurrences(of: "\u{FFFC}", with: "", options: [],
+                                              range: NSRange(location: 0, length: text.length))
+        let range = rangeForUserTextChange
+        guard range.location != NSNotFound, shouldChangeText(in: range, replacementString: text.string) else { return false }
+        textStorage?.replaceCharacters(in: range, with: text)
+        didChangeText()
+        setSelectedRange(NSRange(location: range.location + text.length, length: 0))
+        scrollRangeToVisible(selectedRange())
+        return true
+    }
+
+    private static func richText(from pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> NSAttributedString? {
+        let kind: NSAttributedString.DocumentType
+        switch type {
+        case .rtf: kind = .rtf
+        case .rtfd, flatRTFD: kind = .rtfd
+        case .html: kind = .html
+        case webArchive: kind = .webArchive
+        default: return nil
+        }
+        guard let data = pboard.data(forType: type) else { return nil }
+        var options: [NSAttributedString.DocumentReadingOptionKey: Any] = [.documentType: kind]
+        if kind == .html { options[.characterEncoding] = String.Encoding.utf8.rawValue }
+        return try? NSAttributedString(data: data, options: options, documentAttributes: nil)
+    }
 
     private func files(_ sender: NSDraggingInfo) -> [URL] {
         (sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: Self.fileOptions) as? [URL]) ?? []
