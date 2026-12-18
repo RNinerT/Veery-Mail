@@ -22,7 +22,7 @@ public enum PastedText {
     ///     sent as quotes. List markers from elsewhere become the editor's own "• " and "1. ".
     public static func normalize(_ text: NSAttributedString, baseSize: CGFloat, textColor: NSColor = .textColor,
                                  keepParagraphStyles: Bool = false) -> NSAttributedString {
-        let source = keepParagraphStyles ? text : rewritingListMarkers(text)
+        let source = keepParagraphStyles ? text : keepingParagraphGaps(rewritingListMarkers(text))
         let out = NSMutableAttributedString(string: source.string)
         let whole = NSRange(location: 0, length: source.length)
         let fm = NSFontManager.shared
@@ -85,6 +85,29 @@ public enum PastedText {
                 length += (replacement as NSString).length - match.range.length
             }
             location = para.location + max(length, 1)
+        }
+        return out
+    }
+
+    /// Web pages and documents space paragraphs with paragraph spacing, which is dropped with the
+    /// rest of their paragraph styles. Keep the gap as a blank line (not after list items).
+    static func keepingParagraphGaps(_ text: NSAttributedString) -> NSAttributedString {
+        let out = NSMutableAttributedString(attributedString: text)
+        var location = 0
+        while location < out.length {
+            let ns = out.string as NSString
+            let para = ns.paragraphRange(for: NSRange(location: location, length: 0))
+            var end = NSMaxRange(para)
+            let style = out.attribute(.paragraphStyle, at: para.location, effectiveRange: nil) as? NSParagraphStyle
+            let next = end < ns.length ? ns.paragraphRange(for: NSRange(location: end, length: 0)) : nil
+            let nextIsBlank = next.map { ns.substring(with: $0).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? true
+            if let style, style.paragraphSpacing > 0, style.textLists.isEmpty, next != nil, !nextIsBlank,
+               ns.substring(with: para).hasSuffix("\n") {
+                let attrs = out.attributes(at: end - 1, effectiveRange: nil)
+                out.insert(NSAttributedString(string: "\n", attributes: attrs), at: end)
+                end += 1
+            }
+            location = max(end, para.location + 1)
         }
         return out
     }
