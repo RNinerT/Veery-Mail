@@ -65,7 +65,7 @@ public enum PastedText {
     /// paragraph styles. The editor writes lists as plain "• Item" / "1. Item" lines.
     static func rewritingListMarkers(_ text: NSAttributedString) -> NSAttributedString {
         let out = NSMutableAttributedString(attributedString: text)
-        let pattern = try! NSRegularExpression(pattern: #"^[ \t]*([•◦▪●○■\-–*]|\d+[.)]|[a-zA-Z][.)])[ \t]+"#,
+        let pattern = try! NSRegularExpression(pattern: #"^[ \t]*([•◦▪●○■\-–*]|\d+[.)]?|[a-zA-Z][.)])[ \t]+"#,
                                                options: [.anchorsMatchLines])
         var location = 0
         while location < out.length {
@@ -76,7 +76,8 @@ public enum PastedText {
             var length = para.length
             if isList, let match = pattern.firstMatch(in: out.string, range: para) {
                 var marker = ns.substring(with: match.range(at: 1))
-                if marker.count == 1, !(marker.first?.isNumber ?? false), !(marker.first?.isLetter ?? false) { marker = "•" }
+                if marker.allSatisfy(\.isNumber) { marker += "." }  // AppKit imports "1." as "1"
+                else if marker.count == 1, !(marker.first?.isLetter ?? false) { marker = "•" }
                 let depth = max(0, (style?.textLists.count ?? 1) - 1)
                 let replacement = String(repeating: "    ", count: depth) + marker + " "
                 let attrs = out.attributes(at: match.range.location, effectiveRange: nil)
