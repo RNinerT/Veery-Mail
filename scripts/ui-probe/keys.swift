@@ -22,6 +22,8 @@ case "down": post(125)
 case "cmd-comma": post(43, flags: .maskCommand)
 case "cmd-n": post(45, flags: .maskCommand)
 case "cmd-v": post(9, flags: .maskCommand)
+case "cmd-delete": post(51, flags: .maskCommand)
+case "cmd-e": post(14, flags: .maskCommand)
 case "opt-cmd-a": post(0, flags: [.maskCommand, .maskAlternate])
 default: break
 }
