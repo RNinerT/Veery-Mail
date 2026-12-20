@@ -31,6 +31,20 @@ struct Toast: Identifiable {
 
 enum AuthMethod: String { case oauth, developerToken }
 
+/// A reply being typed in the reader's reply box.
+struct QuickReply: Equatable {
+    var text = ""
+    var replyAll = false
+    /// The message being replied to.
+    let email: EmailDetail
+
+    var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    static func == (a: QuickReply, b: QuickReply) -> Bool {
+        a.text == b.text && a.replyAll == b.replyAll && a.email.id == b.email.id
+    }
+}
+
 /// What signing out will leave behind, shown before the user confirms.
 struct SignOutReview: Identifiable {
     let id = UUID()
@@ -119,6 +133,9 @@ final class MailStore {
     private var calendarLinks: [String: String] = [:]
     var pendingPermanentDelete: PendingPermanentDelete?
     var signOutReview: SignOutReview?
+    /// What's typed in the reader's reply box, by conversation, so switching conversations
+    /// doesn't lose it. Saved to Drafts on quit and sign-out.
+    var quickReplies: [String: QuickReply] = [:]
 
     // MARK: Compose and send
 
@@ -410,6 +427,7 @@ final class MailStore {
         statsRefreshedAt = .distantPast; metaRefreshedAt = .distantPast
         notifiedIds = []; snoozeRecords = []; snoozeStorage = nil
         pendingPermanentDelete = nil
+        quickReplies = [:]
         newContact = nil
         newEvent = nil
         calendarLinks = [:]
@@ -428,7 +446,7 @@ final class MailStore {
             switch $0.state { case .sentWithProblem: return false; default: return true }
         }.count
         let snoozed = snoozeRecords.filter { !$0.isFinished }.count
-        let open = composeDrafts.count
+        let open = composeDrafts.count + quickReplies.values.filter { !$0.isEmpty }.count
         if unsent == 0 && snoozed == 0 && open == 0 {
             Task { await performSignOut(sendUnsent: false, returnSnoozed: false) }
         } else {
@@ -451,6 +469,7 @@ final class MailStore {
         }
         await keepUnsentAsDrafts()
         if returnSnoozed { await wakeAllSnoozesNow() }
+        stageQuickRepliesAsDrafts()
         for id in Array(composeDrafts.keys) {
             _ = await saveDraft(id)
             closeComposer(id)
@@ -1165,10 +1184,11 @@ final class MailStore {
 
     // MARK: Notifications
 
-    private var notificationsAvailable: Bool { Bundle.main.bundleIdentifier != nil }
+    var notificationsAvailable: Bool { Bundle.main.bundleIdentifier != nil }
 
     private func requestNotificationPermission() {
         guard notificationsAvailable else { return }
+        UNUserNotificationCenter.current().setNotificationCategories([MailNotification.category])
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
@@ -1193,6 +1213,8 @@ final class MailStore {
                 content.body = "New message"
             }
             content.threadIdentifier = email.threadId
+            content.categoryIdentifier = MailNotification.categoryId
+            content.userInfo = [MailNotification.threadKey: email.threadId]
             content.sound = .default
             UNUserNotificationCenter.current().add(
                 UNNotificationRequest(identifier: email.id, content: content, trigger: nil))

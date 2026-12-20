@@ -1,17 +1,19 @@
 import AppKit
 import VeeryMailCore
 import SwiftUI
+import UserNotifications
 
 @main
 struct VeeryMailApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var store = MailStore()
-    @AppStorage("appearance") private var appearance = "dark"
+    @AppStorage("appearance") private var appearance = "system"
 
     var body: some Scene {
         WindowGroup("Veery Mail", id: "main") {
             RootView()
                 .environment(store)
+                .background(WindowAccessor { KeyWindowTracker.shared.register($0) })
                 .frame(minWidth: 900, minHeight: 560)
                 .onOpenURL { store.composeMailto($0) }
                 .veeryTheme(appearance)
@@ -40,12 +42,25 @@ struct VeeryMailApp: App {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // When launched via `swift run` there is no bundle; make it a regular foreground app.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         _ = UpdateManager.shared   // starts the scheduled update checks in signed releases
+        // Notifications need an app bundle (not available under `swift run`).
+        if Bundle.main.bundleIdentifier != nil { UNUserNotificationCenter.current().delegate = self }
+    }
+
+    /// A click on a new-mail notification, or one of its buttons.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                            didReceive response: UNNotificationResponse) async {
+        let emailId = response.notification.request.identifier
+        let threadId = response.notification.request.content.userInfo[MailNotification.threadKey] as? String
+        let action = response.actionIdentifier
+        await MainActor.run {
+            MailStore.current?.handleNotification(emailId: emailId, threadId: threadId, action: action)
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -58,11 +73,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let store = MailStore.current else { return .terminateNow }
         let queued = store.outbox.items.filter { if case .queued = $0.state { return true } else { return false } }
-        let dirty = store.composeDrafts.keys.filter { id in
+        let openDirty = store.composeDrafts.keys.filter { id in
             guard let d = store.composeDrafts[id] else { return false }
             return !d.isEmpty && store.isDirty(id)
         }
-        if queued.isEmpty && dirty.isEmpty && store.outbox.submittingCount == 0 { return .terminateNow }
+        let typedReplies = store.quickReplies.values.contains { !$0.isEmpty }
+        if queued.isEmpty && openDirty.isEmpty && !typedReplies && store.outbox.submittingCount == 0 { return .terminateNow }
 
         var sendQueued = false
         if !queued.isEmpty {
@@ -79,6 +95,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        // Text typed in the reader's reply box is saved to Drafts like an open compose window.
+        let dirty = openDirty + store.stageQuickRepliesAsDrafts()
         Task { @MainActor in
             NSApp.reply(toApplicationShouldTerminate: await Self.prepareToQuit(store, sendQueued: sendQueued, queued: queued, dirty: dirty))
         }
@@ -113,6 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct MailCommands: Commands {
     let store: MailStore
+    @MainActor private var windows: KeyWindowTracker { .shared }
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
@@ -126,42 +145,52 @@ struct MailCommands: Commands {
                 .keyboardShortcut("n")
         }
         CommandMenu("Message") {
-            Button("Reply") { store.reply(all: false) }
+            // Message commands act on the main window's selection, so they're off while a compose
+            // window, Settings or a sheet is in front.
+            let off = !windows.mailWindowIsKey
+            Button("Reply") { MessageCommand.run { store.reply(all: false) } }
                 .keyboardShortcut("r")
-                .disabled(store.thread.isEmpty)
-            Button("Reply All") { store.reply(all: true) }
+                .disabled(off || store.thread.isEmpty)
+            Button("Reply All") { MessageCommand.run { store.reply(all: true) } }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
-                .disabled(store.thread.isEmpty)
-            Button("Forward") { store.forward() }
+                .disabled(off || store.thread.isEmpty)
+            Button("Forward") { MessageCommand.run { store.forward() } }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
-                .disabled(store.thread.isEmpty)
+                .disabled(off || store.thread.isEmpty)
             Divider()
-            Button("Archive") { store.archive() }
-                .keyboardShortcut("e", modifiers: [.command])
-                .disabled(store.selection.isEmpty)
-            Button("Move to Trash") { store.trash() }
-                .keyboardShortcut(.delete, modifiers: [.command])
-                .disabled(store.selection.isEmpty)
-            Button("Delete Permanently…") { store.requestPermanentDelete() }
-                .keyboardShortcut(.delete, modifiers: [.command, .option])
-                .disabled(store.selection.isEmpty)
-            Button("Mark as Spam") { store.markSpam() }
+            Button("Archive") {
+                MessageCommand.run(whileTyping: .useSelectionForFind) { store.archive() }
+            }
+            .keyboardShortcut("e", modifiers: [.command])
+            .disabled(off || store.selection.isEmpty)
+            Button("Move to Trash") {
+                // While typing (for example in the search field), ⌘⌫ deletes to the start of the line.
+                MessageCommand.run(whileTyping: .text(#selector(NSTextView.deleteToBeginningOfLine(_:)))) { store.trash() }
+            }
+            .keyboardShortcut(.delete, modifiers: [.command])
+            .disabled(off || store.selection.isEmpty)
+            Button("Delete Permanently…") {
+                MessageCommand.run(whileTyping: .ignore) { store.requestPermanentDelete() }
+            }
+            .keyboardShortcut(.delete, modifiers: [.command, .option])
+            .disabled(off || store.selection.isEmpty)
+            Button("Mark as Spam") { MessageCommand.run(whileTyping: .ignore) { store.markSpam() } }
                 .keyboardShortcut("j", modifiers: [.command, .shift])
-                .disabled(store.selection.isEmpty)
+                .disabled(off || store.selection.isEmpty)
             Divider()
-            Button("Toggle Read") { store.toggleRead() }
+            Button("Toggle Read") { MessageCommand.run { store.toggleRead() } }
                 .keyboardShortcut("u", modifiers: [.command, .shift])
-                .disabled(store.selection.isEmpty)
-            Button("Toggle Flag") { store.toggleFlag() }
+                .disabled(off || store.selection.isEmpty)
+            Button("Toggle Flag") { MessageCommand.run { store.toggleFlag() } }
                 .keyboardShortcut("l", modifiers: [.command, .shift])
-                .disabled(store.selection.isEmpty)
+                .disabled(off || store.selection.isEmpty)
             Divider()
-            Button("Add to Calendar…") { store.addOpenMessageToCalendar() }
+            Button("Add to Calendar…") { MessageCommand.run { store.addOpenMessageToCalendar() } }
                 .keyboardShortcut("a", modifiers: [.command, .option])
-                .disabled(store.thread.isEmpty)
-            Button("Summarize with AI") { store.ai.summarize(store.thread) }
+                .disabled(off || store.thread.isEmpty)
+            Button("Summarize with AI") { MessageCommand.run { store.ai.summarize(store.thread) } }
                 .keyboardShortcut("y", modifiers: [.command, .option])
-                .disabled(store.thread.isEmpty || !(store.ai.isEnabled || store.isDemo))
+                .disabled(off || store.thread.isEmpty || !(store.ai.isEnabled || store.isDemo))
         }
         CommandGroup(after: .toolbar) {
             Button("Bigger List Text") { ListFormat.adjustFontSize(by: 1) }
@@ -183,6 +212,7 @@ struct MailCommands: Commands {
         CommandGroup(after: .sidebar) {
             Button("Command Palette…") { store.showCommandPalette = true }
                 .keyboardShortcut("k")
+                .disabled(!windows.mailWindowIsKey)
             Button("Refresh") { Task { await store.syncNow() } }
                 .keyboardShortcut("r", modifiers: [.command, .option])
             if store.supportsMaskedEmail || store.isDemo {

@@ -45,7 +45,7 @@ struct ReaderView: View {
     @Environment(\.colorScheme) private var windowScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Dark appearance only: a dim sheet instead of paper.
-    @AppStorage("readerDim") private var readerDim = false
+    @AppStorage("readerDim") private var readerDim = true
     @State private var expanded: Set<String> = []
 
     var body: some View {
@@ -119,6 +119,10 @@ struct ReaderView: View {
                                    isExpanded: expanded.contains(email.id) || email.id == last.id
                                        || store.expandedOnOpen.contains(email.id),
                                    onToggle: toggler(for: email.id, lastId: last.id))
+                }
+                // Reply right here, without opening a window (not for drafts).
+                if last.keywords["$draft"] != true, !store.identities.isEmpty {
+                    QuickReplyBox(email: last, palette: palette)
                 }
             }
             // One shared left edge for subject, sender, recipients and body.

@@ -209,7 +209,7 @@ struct ListFormat: Equatable {
     var cleanSenders = true
     /// Empty = the theme's default unread color.
     var unreadDotHex = ""
-    var showUnreadBackground = true
+    var showUnreadBackground = false
     var unreadBackgroundHex = ""
     var unreadBackgroundOpacity = 0.18
 
@@ -286,7 +286,7 @@ struct ListFormatStorage: DynamicProperty {
     @AppStorage(ListFormat.Key.showUnreadDot) var showUnreadDot = true
     @AppStorage(ListFormat.Key.cleanSenders) var cleanSenders = true
     @AppStorage(ListFormat.Key.unreadDotHex) var unreadDotHex = ""
-    @AppStorage(ListFormat.Key.showUnreadBackground) var showUnreadBackground = true
+    @AppStorage(ListFormat.Key.showUnreadBackground) var showUnreadBackground = false
     @AppStorage(ListFormat.Key.unreadBackgroundHex) var unreadBackgroundHex = ""
     @AppStorage(ListFormat.Key.unreadBackgroundOpacity) var unreadBackgroundOpacity = 0.18
 

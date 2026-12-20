@@ -66,7 +66,7 @@ enum Theme {
 
     // MARK: Helpers
 
-    /// "dark" (default), "light" or "system", stored in Settings.
+    /// "system" (default), "dark" or "light", stored in Settings.
     static func scheme(for setting: String) -> ColorScheme? {
         switch setting {
         case "light": return .light

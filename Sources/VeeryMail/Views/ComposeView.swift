@@ -50,6 +50,19 @@ struct ComposeView: View {
     @State private var guardInstalled = false
     @State private var bodyDropTargeted = false
     @State private var trayDropTargeted = false
+    /// Where typing goes when the window opens: To for a new message, the body for a reply.
+    @FocusState private var focus: Focus?
+    @State private var placedCursor = false
+    enum Focus: Hashable {
+        case to, cc, bcc, subject
+        init(_ field: ComposeDraft.Field) {
+            switch field {
+            case .to: self = .to
+            case .cc: self = .cc
+            case .bcc: self = .bcc
+            }
+        }
+    }
     @AppStorage("ai.enabled") private var aiEnabled = false
     /// Settings → General → Sending. HTML (with a plain-text copy) unless the user picks plain text.
     @AppStorage("compose.html") private var composeHTML = true
@@ -88,7 +101,11 @@ struct ComposeView: View {
             suggestions = store.knownAddresses
             controller.onChange = { scheduleSync() }
         }
-        .onChange(of: window) { _, w in installCloseGuard(w) }
+        .onChange(of: window) { _, w in
+            installCloseGuard(w)
+            // Once the window is on screen (SwiftUI focus set earlier is lost while it opens).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { placeInitialCursor() }
+        }
         .task { await autosaveLoop() }
         .onChange(of: draft.wrappedValue.identityId) { _, newId in swapSignature(to: newId) }
         .confirmationDialog("Delete this draft?", isPresented: $confirmCancel) {
@@ -135,6 +152,7 @@ struct ComposeView: View {
                 TextField("Subject", text: draft.subject)
                     .textFieldStyle(.plain)
                     .labelsHidden()
+                    .focused($focus, equals: .subject)
             }
         }
     }
@@ -144,7 +162,8 @@ struct ComposeView: View {
         let invalid = RecipientParser.parse(text.wrappedValue).filter { $0.address == nil }
         return VStack(alignment: .leading, spacing: 0) {
             row(field.rawValue) {
-                AddressField(text: text, suggestions: suggestions, invalid: !invalid.isEmpty, label: field.rawValue)
+                AddressField(text: text, suggestions: suggestions, invalid: !invalid.isEmpty, label: field.rawValue,
+                             focus: $focus, focusValue: Focus(field))
                 trailing()
             }
             if !invalid.isEmpty {
@@ -473,6 +492,24 @@ struct ComposeView: View {
 
     // MARK: Actions
 
+    /// Puts the cursor where the user will type first: To when there are no recipients yet
+    /// (a new message or a forward), then Subject, otherwise the top of the body (a reply,
+    /// above the quoted message).
+    private func placeInitialCursor() {
+        guard !placedCursor, let window else { return }
+        placedCursor = true
+        let d = draft.wrappedValue
+        if !d.hasRecipients && d.to.trimmingCharacters(in: .whitespaces).isEmpty {
+            focus = .to
+        } else if d.subject.trimmingCharacters(in: .whitespaces).isEmpty {
+            focus = .subject
+        } else if let textView = controller.textView {
+            window.makeFirstResponder(textView)
+            textView.setSelectedRange(NSRange(location: 0, length: 0))
+            textView.scrollRangeToVisible(NSRange(location: 0, length: 0))
+        }
+    }
+
     /// Copies the editor's text into the draft (debounced while typing).
     private func scheduleSync() {
         syncTask?.cancel()
@@ -677,6 +714,8 @@ struct AddressField: View {
     let suggestions: [EmailAddress]
     var invalid = false
     var label = "To"
+    var focus: FocusState<ComposeView.Focus?>.Binding
+    var focusValue: ComposeView.Focus
     @State private var showSuggestions = false
 
     private var currentToken: String {
@@ -697,6 +736,7 @@ struct AddressField: View {
             TextField(label, text: $text)
                 .textFieldStyle(.plain)
                 .labelsHidden()
+                .focused(focus, equals: focusValue)
                 .foregroundStyle(invalid ? Color.red : Color.primary)
                 .onChange(of: text) { _, _ in showSuggestions = !matches.isEmpty }
                 .accessibilityLabel(label)

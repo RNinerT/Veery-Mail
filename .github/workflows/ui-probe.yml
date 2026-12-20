@@ -13,27 +13,37 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build
         run: ./scripts/build-app.sh
-      - name: Click through the demo list
+      - name: Click through the demo
         run: |
           BIN="build/Veery Mail.app/Contents/MacOS/VeeryMail"
-          "$BIN" -demo YES > app.log 2>&1 &
+          "$BIN" -demo YES -uitest.quickReply "Thursday works for me. See you then!" > app.log 2>&1 &
           sleep 12
-          swiftc -O scripts/ui-probe/click.swift -o click
-          swiftc -O scripts/ui-probe/scroll.swift -o scroll
+          for tool in click scroll keys window pasteboard; do swiftc -O "scripts/ui-probe/$tool.swift" -o "$tool"; done
           shot() { sleep 1.2; screencapture -x "probe-$1.png"; }
           shot 0-start
-          swiftc -O scripts/ui-probe/keys.swift -o keys
-          swiftc -O scripts/ui-probe/pasteboard.swift -o pasteboard
-          swiftc -O scripts/ui-probe/window.swift -o window
-          ./keys cmd-n; sleep 3; shot 1-compose
-          ./pasteboard
-          ./window "New Message" 0.5 0.55; sleep 1
-          ./keys cmd-v; sleep 2; shot 2-pasted
-          ./keys type " typed after paste"; sleep 1; shot 3-typed
+          # Reply box at the bottom of a conversation; ⌘↩ sends it (demo mode sends nothing).
+          ./click 420 290; sleep 2; shot 1-conversation
+          ./scroll 770 450 -40; sleep 1; shot 2-reply-box
+          ./keys cmd-return; sleep 2; shot 3-reply-sent
+          # A new message starts with the cursor in To.
+          ./keys cmd-n; sleep 3
+          ./keys type "robin@example.com"; sleep 1; shot 4-new-message-to
+          # ⌘⌫ in the message body deletes the line instead of trashing the selected message.
+          ./window "New Message" 0.5 0.6; sleep 1
+          ./keys type "Line one"; sleep 1; shot 5-typed
+          ./keys cmd-delete; sleep 1
+          ./keys type "Line two"; sleep 1; shot 6-after-cmd-delete
+          # Pasting formatted text still takes the message's own style.
+          ./pasteboard; ./keys cmd-v; sleep 2; shot 7-pasted
+          # Dark mode: the reader is dim by default.
+          pkill -9 VeeryMail || true; sleep 2
+          "$BIN" -demo YES -appearance dark > app-dark.log 2>&1 &
+          sleep 10
+          ./click 420 290; sleep 2; shot 8-dark-dim-reader
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: probe
           path: |
             probe-*.png
-            app.log
+            app*.log

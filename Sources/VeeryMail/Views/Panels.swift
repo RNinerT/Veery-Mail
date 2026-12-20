@@ -423,8 +423,8 @@ struct GeneralSettings: View {
     @AppStorage("notifications.preview") private var notificationPreview = true
     @AppStorage("contacts.enabled") private var contactsEnabled = true
     @AppStorage("defaultIdentityId") private var defaultIdentityId = ""
-    @AppStorage("appearance") private var appearance = "dark"
-    @AppStorage("readerDim") private var readerDim = false
+    @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("readerDim") private var readerDim = true
     @AppStorage("appointments.suggest") private var suggestAppointments = true
 
     var body: some View {
@@ -448,10 +448,15 @@ struct GeneralSettings: View {
             }
             Section("Appearance") {
                 Picker("Theme", selection: $appearance) {
+                    Text("Match System").tag("system")
                     Text("Ink (dark)").tag("dark")
                     Text("Light").tag("light")
-                    Text("Match System").tag("system")
                 }
+                Picker("Reader in dark mode", selection: $readerDim) {
+                    Text("Dim (easier on the eyes at night)").tag(true)
+                    Text("Paper").tag(false)
+                }
+                .help("Light mode always uses the paper reader")
             }
             Section("Reading") {
                 Picker("Mark as read", selection: $markReadDelay) {
@@ -460,7 +465,6 @@ struct GeneralSettings: View {
                     Text("Never (manual)").tag(-1.0)
                 }
                 Toggle("Load remote images by default (allows tracking pixels)", isOn: $loadRemote)
-                Toggle("Dim reader instead of paper (dark theme only)", isOn: $readerDim)
                 Toggle("Offer to add appointments from confirmation emails", isOn: $suggestAppointments)
                     .help("Looks for invitations, bookings and appointment times in the open email, on this Mac")
             }

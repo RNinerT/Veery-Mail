@@ -32,7 +32,14 @@ extension MailStore {
     }
 
     func reply(all: Bool, to email: EmailDetail? = nil) {
-        guard let original = email ?? thread.last else { return }
+        guard let d = replyDraft(all: all, to: email) else { return }
+        present(d)
+    }
+
+    /// A reply to `email` (the newest message when nil): recipients, sending address, subject,
+    /// signature and the quoted original. Shared by reply windows and the reader's reply box.
+    func replyDraft(all: Bool, to email: EmailDetail? = nil) -> ComposeDraft? {
+        guard let original = email ?? thread.last else { return nil }
         let me = Set(identities.map { $0.email.lowercased() })
         var to = original.replyTo ?? original.from ?? []
         var cc: [EmailAddress] = []
@@ -55,7 +62,62 @@ extension MailStore {
         d.references = (original.references ?? []) + (original.messageId ?? [])
         d.replyingToEmailId = original.id
         d.threadId = original.threadId
+        return d
+    }
+
+    /// True when Reply All would add people beyond the plain reply.
+    func replyAllAddsPeople(_ email: EmailDetail) -> Bool {
+        guard let one = replyDraft(all: false, to: email), let all = replyDraft(all: true, to: email) else { return false }
+        return EmailAddress.parseList(all.to).count + EmailAddress.parseList(all.cc).count
+            > EmailAddress.parseList(one.to).count + EmailAddress.parseList(one.cc).count
+    }
+
+    // MARK: Reply box in the reader
+
+    /// The reply typed in the reader's reply box, with the usual signature and quote below it.
+    private func quickReplyDraft(_ text: String, all: Bool, to email: EmailDetail) -> ComposeDraft? {
+        guard var d = replyDraft(all: all, to: email) else { return nil }
+        d.body = text.trimmingCharacters(in: .newlines) + d.body   // the draft's body starts with a blank line
+        if defaults.object(forKey: "compose.html") as? Bool ?? true {
+            let attributed = NSAttributedString(string: d.body, attributes: [.font: RichTextController.baseFont])
+            d.htmlBody = HTMLExporter.html(from: attributed, always: true)
+        }
+        return d
+    }
+
+    /// Sends the reply box's text through the outbox, so Undo Send works as usual.
+    /// Returns a problem to show under the box, or nil once it's queued.
+    func sendQuickReply(_ reply: QuickReply) async -> String? {
+        guard !reply.isEmpty else { return nil }
+        guard let d = quickReplyDraft(reply.text, all: reply.replyAll, to: reply.email) else {
+            return "There’s no message to reply to."
+        }
+        composeDrafts[d.id] = d
+        let problem = await send(d.id)
+        if problem != nil { closeComposer(d.id) }
+        else { quickReplies[reply.email.threadId] = nil }
+        return problem
+    }
+
+    /// Moves the reply box's text into a full compose window (formatting, attachments, Cc).
+    func openQuickReplyInWindow(_ reply: QuickReply) {
+        guard let d = quickReplyDraft(reply.text, all: reply.replyAll, to: reply.email) else { return }
+        quickReplies[reply.email.threadId] = nil
         present(d)
+    }
+
+    /// Turns unsent reply-box text into compose drafts so quitting or signing out saves it to
+    /// Drafts like an open compose window. Returns the new drafts' ids.
+    @discardableResult
+    func stageQuickRepliesAsDrafts() -> [UUID] {
+        var ids: [UUID] = []
+        for (thread, reply) in quickReplies where !reply.isEmpty {
+            guard let d = quickReplyDraft(reply.text, all: reply.replyAll, to: reply.email) else { continue }
+            composeDrafts[d.id] = d
+            ids.append(d.id)
+            quickReplies[thread] = nil
+        }
+        return ids
     }
 
     func forward(_ email: EmailDetail? = nil) {

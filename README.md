@@ -23,7 +23,7 @@ Veery Mail is developed independently and has no affiliation with or endorsement
 These come from looking at what Apple Mail, Mimestream, Spark, Airmail, MailMate and Superhuman do well. Each is adapted to Fastmail.
 
 **Design** (tokens in `Sources/VeeryMail/Views/Theme.swift`; review mockups in `docs/design/`)
-- An editorial look: ink-blue navigation, a slightly lighter inbox, and a warm paper reader with a copper accent. Light and dark appearances, plus a dim reader for dark rooms (Settings → General).
+- An editorial look: ink-blue navigation, a slightly lighter inbox, and a warm paper reader with a copper accent. Follows your Mac's light or dark setting by default (or choose one in Settings → General). In dark mode the reader is dim, so it isn't the brightest thing on screen at night; Settings → General can switch it to paper.
 - **Top row**: the sidebar button and Settings on the left, the Mail / Contacts / Calendar switch in the centre, and New Message, Reply, Forward, Archive, Trash and the search field on the right. Snooze, Flag, Reply All and the rest are in the Message menu, the right-click menu and on single keys. With several rows selected the list header shows "N selected".
 - **Sidebar**, borrowing ideas from weather apps such as Acme Weather and Dark Sky:
   - **Inbox summary card** (hide it under Settings → Summary Card): the unread count as a large numeral, the number of new messages in the last 7 days with the change from the 7 days before ("▲ 12%"), and a bar for each day this week beside the same weekday last week, with today in copper. Hover a day for exact numbers. Counts come from one request of server totals, so no mail is downloaded for them.
@@ -46,7 +46,7 @@ These come from looking at what Apple Mail, Mimestream, Spark, Airmail, MailMate
   - Counts sit on the trailing edge, and long names truncate with the full name on hover.
   - An "Updated just now" status sits at the bottom.
 - **Inbox**: every row uses one grid. The first line has the sender and the time, the second the subject with reserved slots for the attachment and flag icons, and then one preview line by default.
-  - Unread mail has a dot and heavier text.
+  - Unread mail has a dot and heavier text. A tinted background for unread rows is available under Settings → Message List.
   - The open conversation has a copper tint and edge.
   - Multi-selected rows, the keyboard cursor and hover each look different.
   - Day labels scroll with the rows, so keyboard navigation always brings the whole row into view.
@@ -120,7 +120,9 @@ larger:5M smaller:100K is:answered bcc:me@example.com in:anywhere
 ```
 
 **Writing**
-- Each message opens in **its own window**, which you can move anywhere and keep beside the inbox.
+- **Reply box** at the bottom of every conversation: type a reply without opening a window and press ⌘↩ to send (Undo Send applies). It adds your signature and the quoted message, offers Reply All when there are other people, and **Open in Window** moves the text into a full compose window. Text in the box survives switching conversations and is saved to Drafts if you quit or sign out.
+- Each message opens in **its own window**, which you can move anywhere and keep beside the inbox. A new message starts with the cursor in To; a reply starts in the body above the quoted message.
+- **Pasting** formatted text keeps bold, italic, links and real colors but takes the message's own font and text color, so text copied from a web page is never black on the dark compose window.
 - **Formatting**: bold, italic, underline, strikethrough, size, color, bulleted and numbered lists, quotes and links. Messages are sent as HTML with a plain-text alternative by default; Settings → General → Sending can switch to plain text only.
 - **Emoji**: a searchable picker with every emoji category, country flags and recents, plus the full system Character Viewer.
 - **Signatures** per sending address (Settings → Signatures), for new messages and/or replies. Changing the From address swaps the signature.
@@ -143,7 +145,7 @@ larger:5M smaller:100K is:answered bcc:me@example.com in:anywhere
 - **Masked Email manager** (⇧⌘M): search, create, copy, block or unblock masked addresses when available to the account and authorized by the user. Standard mail features work without this permission.
 
 **Mac integration**
-- Notifications for new Inbox mail, shown only when the app is in the background.
+- Notifications for new Inbox mail, shown only when the app is in the background. Clicking one opens that conversation; its buttons Archive, Mark as Read or Reply.
 - Unread count on the Dock icon.
 - Dark appearance is the default; Settings → General → Appearance switches to Light or Match System.
 - Native menus and standard shortcuts.
