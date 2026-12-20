@@ -105,29 +105,10 @@ struct QuickReplyBox: View {
                 .frame(minHeight: 96, maxHeight: 280)
                 .focused($focused)
                 .accessibilityLabel("Reply")
-            HStack(spacing: Theme.Space.s + 2) {
-                Button(sending ? "Sending…" : "Send") { send() }
-                    .primaryButton()
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(reply.wrappedValue.isEmpty || sending)
-                    .help("Send (⌘↩). Undo Send applies as usual.")
-                Button("Open in Window") {
-                    store.openQuickReplyInWindow(reply.wrappedValue)
-                    expanded = false
-                }
-                .help("Continue in a compose window, for formatting, attachments and more recipients")
-                Spacer()
-                Text("⌘↩ to send")
-                    .font(.caption)
-                    .foregroundStyle(palette.secondary)
-                Button("Discard") {
-                    store.quickReplies[email.threadId] = nil
-                    expanded = false
-                    problem = nil
-                }
-                .buttonStyle(.plain)
-                .font(Theme.Typeface.meta)
-                .foregroundStyle(palette.secondary)
+            // The hint drops out first when the reader is narrow, so the buttons keep their labels.
+            ViewThatFits(in: .horizontal) {
+                footer(hint: true)
+                footer(hint: false)
             }
             if let problem {
                 Text(problem)
@@ -142,6 +123,38 @@ struct QuickReplyBox: View {
         .onExitCommand {
             // Esc closes an empty box; typed text stays until it's sent or discarded.
             if reply.wrappedValue.isEmpty { expanded = false; focused = false }
+        }
+    }
+
+    private func footer(hint: Bool) -> some View {
+        HStack(spacing: Theme.Space.s + 2) {
+            Button(sending ? "Sending…" : "Send") { send() }
+                .primaryButton()
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(reply.wrappedValue.isEmpty || sending)
+                .help("Send (⌘↩). Undo Send applies as usual.")
+            Button("Open in Window") {
+                store.openQuickReplyInWindow(reply.wrappedValue)
+                expanded = false
+            }
+            .fixedSize()
+            .help("Continue in a compose window, for formatting, attachments and more recipients")
+            Spacer(minLength: Theme.Space.s)
+            if hint {
+                Text("⌘↩ to send")
+                    .font(.caption)
+                    .foregroundStyle(palette.secondary)
+                    .fixedSize()
+            }
+            Button("Discard") {
+                store.quickReplies[email.threadId] = nil
+                expanded = false
+                problem = nil
+            }
+            .buttonStyle(.plain)
+            .font(Theme.Typeface.meta)
+            .foregroundStyle(palette.secondary)
+            .fixedSize()
         }
     }
 
