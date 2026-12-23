@@ -78,6 +78,37 @@ public struct Mailbox: Codable, Identifiable, Hashable, Sendable {
         }
     }
 
+    /// The mailboxes the sidebar pins in fixed places (Favorites and Mailboxes).
+    public static let pinnedRoles: Set<String> = ["inbox", "drafts", "sent", "archive", "junk", "trash"]
+
+    /// Sidebar and menu order: the pinned system mailboxes in Fastmail's order, then every other
+    /// folder alphabetically, including Fastmail's own extras such as Scheduled. Names compare
+    /// like the Finder (case-insensitive, numbers by value), except that "_" sorts before
+    /// everything, digits included, so "_Order Receipts" comes first.
+    public static func displayOrder(_ a: Mailbox, _ b: Mailbox) -> Bool {
+        let ra = pinnedRoles.contains(a.role ?? "") ? a.roleRank : 100
+        let rb = pinnedRoles.contains(b.role ?? "") ? b.roleRank : 100
+        if ra != rb { return ra < rb }
+        return folderNameOrder(a.name, b.name)
+    }
+
+    public static func folderNameOrder(_ a: String, _ b: String) -> Bool {
+        // \u{1} sorts below every printable character in a non-localized comparison.
+        let ka = a.replacingOccurrences(of: "_", with: "\u{1}")
+        let kb = b.replacingOccurrences(of: "_", with: "\u{1}")
+        switch ka.compare(kb, options: [.caseInsensitive, .numeric]) {
+        case .orderedAscending: return true
+        case .orderedDescending: return false
+        case .orderedSame: return a < b
+        }
+    }
+
+    /// Fastmail's extra system folders (Scheduled and similar) are hidden while empty.
+    public var hiddenWhenEmpty: Bool {
+        guard let role, !Self.pinnedRoles.contains(role) else { return false }
+        return totalEmails == 0
+    }
+
     public var systemImage: String {
         switch role {
         case "inbox": return "tray"

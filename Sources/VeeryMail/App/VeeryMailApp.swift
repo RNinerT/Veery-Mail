@@ -181,7 +181,8 @@ struct MailCommands: Commands {
             Button("Toggle Read") { MessageCommand.run { store.toggleRead() } }
                 .keyboardShortcut("u", modifiers: [.command, .shift])
                 .disabled(off || store.selection.isEmpty)
-            Button("Toggle Flag") { MessageCommand.run { store.toggleFlag() } }
+            let flagged = !store.selectedRows.isEmpty && store.selectedRows.allSatisfy { store.isFlagged($0) }
+            Button(flagged ? "Unflag" : "Flag") { MessageCommand.run { store.toggleFlag() } }
                 .keyboardShortcut("l", modifiers: [.command, .shift])
                 .disabled(off || store.selection.isEmpty)
             Divider()

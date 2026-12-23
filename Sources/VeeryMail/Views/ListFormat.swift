@@ -52,7 +52,7 @@ struct TextStyle: Codable, Equatable {
             case .primary: return "Primary"
             case .secondary: return "Secondary (muted)"
             case .tertiary: return "Tertiary (faint)"
-            case .silver: return "Copper accent"     // raw value kept from the silver theme
+            case .silver: return "Accent color"     // raw value kept from the silver theme
             case .custom: return "Custom color"
             }
         }
@@ -155,12 +155,14 @@ struct ListFormat: Equatable {
         var label: String { rawValue.capitalized }
         var key: String { "list.style.\(rawValue)" }
 
+        /// Serif (New York) unless the reading font in Settings is sans-serif.
         var defaultStyle: TextStyle {
+            let d: TextStyle.Design = Theme.readsSerif ? .serif : .standard
             switch self {
-            case .sender: return TextStyle(size: 13, readWeight: .regular, unreadWeight: .semibold)
-            case .subject: return TextStyle(size: 12.5, readWeight: .regular, unreadWeight: .medium)
-            case .preview: return TextStyle(size: 12, readWeight: .regular, unreadWeight: .regular, color: .secondary)
-            case .date: return TextStyle(size: 11, readWeight: .regular, unreadWeight: .regular, color: .secondary)
+            case .sender: return TextStyle(design: d, size: 13, readWeight: .regular, unreadWeight: .semibold)
+            case .subject: return TextStyle(design: d, size: 12.5, readWeight: .regular, unreadWeight: .medium)
+            case .preview: return TextStyle(design: d, size: 12, readWeight: .regular, unreadWeight: .regular, color: .secondary)
+            case .date: return TextStyle(design: d, size: 11, readWeight: .regular, unreadWeight: .regular, color: .secondary)
             }
         }
     }

@@ -548,7 +548,7 @@ final class MailStore {
     var mailboxTree: [(mailbox: Mailbox, depth: Int)] {
         let children = Dictionary(grouping: mailboxes, by: { $0.parentId ?? "" })
         func sorted(_ list: [Mailbox]) -> [Mailbox] {
-            list.sorted { ($0.roleRank, $0.sortOrder, $0.name.lowercased()) < ($1.roleRank, $1.sortOrder, $1.name.lowercased()) }
+            list.sorted(by: Mailbox.displayOrder)
         }
         var out: [(mailbox: Mailbox, depth: Int)] = []
         func walk(_ parent: String, _ depth: Int) {

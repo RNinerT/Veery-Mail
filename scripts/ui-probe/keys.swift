@@ -25,5 +25,7 @@ case "cmd-v": post(9, flags: .maskCommand)
 case "cmd-delete": post(51, flags: .maskCommand)
 case "cmd-return": post(36, flags: .maskCommand)
 case "opt-cmd-a": post(0, flags: [.maskCommand, .maskAlternate])
+case "s": post(1, text: "s")
+case "cmd-w": post(13, flags: .maskCommand)
 default: break
 }

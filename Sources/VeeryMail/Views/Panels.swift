@@ -30,7 +30,7 @@ struct CommandPalette: View {
             Command(title: "Delete Permanently…", icon: "trash.slash", shortcut: "⌥⌘⌫") { store.requestPermanentDelete() },
             Command(title: "Mark as Spam", icon: "xmark.bin", shortcut: "!") { store.markSpam() },
             Command(title: "Toggle Read", icon: "envelope.open", shortcut: "U") { store.toggleRead() },
-            Command(title: "Toggle Flag", icon: "flag", shortcut: "S") { store.toggleFlag() },
+            Command(title: "Flag / Unflag", icon: "flag", shortcut: "S") { store.toggleFlag() },
             Command(title: "Refresh", icon: "arrow.clockwise", shortcut: "⌥⌘R") { Task { await store.syncNow() } },
             Command(title: "Go to Unread", icon: "envelope.badge", shortcut: "") { store.source = .unread },
             Command(title: "Go to Flagged", icon: "flag", shortcut: "") { store.source = .flagged },
@@ -425,6 +425,8 @@ struct GeneralSettings: View {
     @AppStorage("defaultIdentityId") private var defaultIdentityId = ""
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("readerDim") private var readerDim = true
+    @AppStorage(Theme.schemeKey) private var colorScheme = "mac"
+    @AppStorage(Theme.readingFontKey) private var readingFont = "serif"
     @AppStorage("appointments.suggest") private var suggestAppointments = true
 
     var body: some View {
@@ -447,16 +449,25 @@ struct GeneralSettings: View {
                 }
             }
             Section("Appearance") {
-                Picker("Theme", selection: $appearance) {
+                Picker("Light or dark", selection: $appearance) {
                     Text("Match System").tag("system")
-                    Text("Ink (dark)").tag("dark")
+                    Text("Dark").tag("dark")
                     Text("Light").tag("light")
                 }
-                Picker("Reader in dark mode", selection: $readerDim) {
-                    Text("Dim (easier on the eyes at night)").tag(true)
-                    Text("Paper").tag(false)
+                Picker("Color scheme", selection: $colorScheme) {
+                    Text("Mac (standard macOS colors)").tag("mac")
+                    Text("Veery (ink, paper and copper)").tag("veery")
                 }
-                .help("Light mode always uses the paper reader")
+                Picker("Reading font", selection: $readingFont) {
+                    Text("Serif (New York)").tag("serif")
+                    Text("Sans-serif (San Francisco)").tag("sans")
+                }
+                .help("For reading mail, and the message list unless you've changed its fonts in Message List")
+                Picker("Reader in dark mode", selection: $readerDim) {
+                    Text("Dark page (easier on the eyes at night)").tag(true)
+                    Text("Light page").tag(false)
+                }
+                .help("Light mode always uses a light page")
             }
             Section("Reading") {
                 Picker("Mark as read", selection: $markReadDelay) {

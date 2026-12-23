@@ -23,10 +23,11 @@ Veery Mail is developed independently and has no affiliation with or endorsement
 These come from looking at what Apple Mail, Mimestream, Spark, Airmail, MailMate and Superhuman do well. Each is adapted to Fastmail.
 
 **Design** (tokens in `Sources/VeeryMail/Views/Theme.swift`; review mockups in `docs/design/`)
-- An editorial look: ink-blue navigation, a slightly lighter inbox, and a warm paper reader with a copper accent. Follows your Mac's light or dark setting by default (or choose one in Settings → General). In dark mode the reader is dim, so it isn't the brightest thing on screen at night; Settings → General can switch it to paper.
-- **Top row**: the sidebar button and Settings on the left, the Mail / Contacts / Calendar switch in the centre, and New Message, Reply, Forward, Archive, Trash and the search field on the right. Snooze, Flag, Reply All and the rest are in the Message menu, the right-click menu and on single keys. With several rows selected the list header shows "N selected".
+- Two color schemes (Settings → General → Appearance). **Mac**, the default, uses the standard macOS window, list and selection colors with your system accent color, a white reading page and orange flags, like Mail. **Veery** is an editorial look: ink-blue navigation, a warm paper reader and a copper accent. Both follow your Mac's light or dark setting by default (or choose one). In dark mode the reading page is dark, so it isn't the brightest thing on screen at night; Settings can switch it to a light page.
+- Mail is set in a serif font (New York) by default, in the reader and the message list. Settings → General → Reading font switches to sans-serif (San Francisco).
+- **Top row**: the sidebar button, Settings and a **Compose** button on the left, the Mail / Contacts / Calendar switch in the centre, and Reply, Forward, Archive, Trash and the search field on the right. Snooze, Flag / Unflag, Reply All and the rest are in the Message menu, the right-click menu and on single keys (S flags or unflags; unflagging clears every flag in the conversation). Click the flag on a message in the reader to unflag it. With several rows selected the list header shows "N selected".
 - **Sidebar**, borrowing ideas from weather apps such as Acme Weather and Dark Sky:
-  - **Inbox summary card** (hide it under Settings → Summary Card): the unread count as a large numeral, the number of new messages in the last 7 days with the change from the 7 days before ("▲ 12%"), and a bar for each day this week beside the same weekday last week, with today in copper. Hover a day for exact numbers. Counts come from one request of server totals, so no mail is downloaded for them.
+  - **Inbox summary card** (hide it under Settings → Summary Card): the unread count as a large numeral, the number of new messages in the last 7 days with the change from the 7 days before ("▲ 12%"), and a bar for each day this week beside the same weekday last week, with today in the accent color. Hover a day for exact numbers. Counts come from one request of server totals, so no mail is downloaded for them.
   - A visible switch for new-mail alerts.
   - **Up to three extra stats** of your choice (Settings → Summary Card):
     - Oldest unread
@@ -41,13 +42,13 @@ These come from looking at what Apple Mail, Mimestream, Spark, Airmail, MailMate
     - Mail load by folder
 
     Only the stats you choose are fetched. The streak and tracker counts are kept on your Mac and count only while Veery Mail is running.
-  - Favorites, then Archive / Spam / Trash, then a collapsible Folders section.
-  - Folders holding unread mail get a thin copper intensity bar, scaled to the busiest folder.
+  - Favorites, then Archive / Spam / Trash, then a collapsible Folders section in alphabetical order ("_" names first, then numbers by value, then letters). Fastmail's Scheduled folder appears there only while it holds scheduled mail.
+  - Folders holding unread mail get a thin intensity bar in the accent color, scaled to the busiest folder.
   - Counts sit on the trailing edge, and long names truncate with the full name on hover.
   - An "Updated just now" status sits at the bottom.
 - **Inbox**: every row uses one grid. The first line has the sender and the time, the second the subject with reserved slots for the attachment and flag icons, and then one preview line by default.
   - Unread mail has a dot and heavier text. A tinted background for unread rows is available under Settings → Message List.
-  - The open conversation has a copper tint and edge.
+  - The open conversation has an accent-colored tint and edge.
   - Multi-selected rows, the keyboard cursor and hover each look different.
   - Day labels scroll with the rows, so keyboard navigation always brings the whole row into view.
 - **Reader**: one continuous sheet.
@@ -147,7 +148,6 @@ larger:5M smaller:100K is:answered bcc:me@example.com in:anywhere
 **Mac integration**
 - Notifications for new Inbox mail, shown only when the app is in the background. Clicking one opens that conversation; its buttons Archive, Mark as Read or Reply.
 - Unread count on the Dock icon.
-- Dark appearance is the default; Settings → General → Appearance switches to Light or Match System.
 - Native menus and standard shortcuts.
 - Sign-in tokens are stored in the Keychain, available only on this Mac.
 
@@ -157,7 +157,7 @@ larger:5M smaller:100K is:answered bcc:me@example.com in:anywhere
 | --- | --- | --- | --- |
 | `J` / `K` | Next / previous | `C` / ⌘N | Compose |
 | `E` or `Y` | Archive | `R` / `A` / `F` | Reply / Reply all / Forward |
-| `#` or ⌫ | Trash | `S` | Flag |
+| `#` or ⌫ | Trash | `S` | Flag / Unflag |
 | `!` | Spam | `U` | Toggle read |
 | `H` | Snooze until tomorrow | `I` | Move to Inbox |
 | ⌘F or `/` | Search mail | ⌘K | Command palette |

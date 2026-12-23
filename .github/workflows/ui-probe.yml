@@ -21,6 +21,15 @@ jobs:
           for tool in click scroll keys window pasteboard; do swiftc -O "scripts/ui-probe/$tool.swift" -o "$tool"; done
           shot() { sleep 1.2; screencapture -x "probe-$1.png"; }
           shot 0-start
+          # The flagged message (Mateo Reyes): S unflags it in the list and the reader.
+          ./click 420 420; sleep 2; shot 0a-flagged-open
+          ./keys s; sleep 2; shot 0b-unflagged
+          # Folders: alphabetical, "_" first, the empty Scheduled folder hidden.
+          ./scroll 165 500 -30; sleep 1; shot 0c-folders
+          ./scroll 165 400 30; sleep 1
+          # Settings → General: color scheme and reading font.
+          ./keys cmd-comma; sleep 3; shot 0d-settings
+          ./keys cmd-w; sleep 1
           # Reply box at the bottom of a conversation; ⌘↩ sends it (demo mode sends nothing).
           ./click 420 290; sleep 2; shot 1-conversation
           ./scroll 770 450 -40; sleep 1; shot 2-reply-box
@@ -43,6 +52,11 @@ jobs:
           "$BIN" -demo YES -appearance dark > app-dark.log 2>&1 &
           sleep 10
           ./click 420 290; sleep 2; shot 8-dark-dim-reader
+          # The Veery color scheme still works.
+          pkill -9 VeeryMail || true; sleep 2
+          "$BIN" -demo YES -appearance light -colorScheme veery > app-veery.log 2>&1 &
+          sleep 10
+          ./click 420 290; sleep 2; shot 9-veery-light
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -84,9 +84,11 @@ struct MessageWebView: NSViewRepresentable {
               html,body{background:#fff;color:#111;}
               blockquote{border-left:3px solid #ccd;color:#444;}
               """
+        // Mail that doesn't set its own font uses the reading font from Settings.
+        let family = Theme.readsSerif ? "ui-serif,'New York',Georgia,serif" : "-apple-system,system-ui,sans-serif"
         return """
           html,body{margin:0;padding:0;}
-          body{font:15px -apple-system,system-ui,sans-serif;line-height:1.55;word-wrap:break-word;overflow-wrap:anywhere;padding:\(blend ? "0" : "14px 16px");}
+          body{font:15px \(family);line-height:1.55;word-wrap:break-word;overflow-wrap:anywhere;padding:\(blend ? "0" : "14px 16px");}
           img,video{max-width:100%;height:auto;}
           table{max-width:100%;}
           pre{white-space:pre-wrap;}

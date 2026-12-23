@@ -268,17 +268,34 @@ extension MailStore {
         setRead(rows.contains { $0.isUnread }, rows: rows)
     }
 
-    /// Flags the visible (latest) message of each conversation, like Fastmail's web client.
+    /// True if any message in the conversation is flagged (the row shows its newest message;
+    /// for the open conversation the older ones are known too).
+    func isFlagged(_ row: EmailSummary) -> Bool {
+        row.isFlagged || (thread.first?.threadId == row.threadId && thread.contains(where: \.isFlagged))
+    }
+
+    /// Flag (S): unflags if every selected conversation is flagged, otherwise flags them.
     func toggleFlag() {
         let rows = selectedRows
-        guard let client, !rows.isEmpty else { return }
+        setFlag(!rows.allSatisfy { isFlagged($0) }, rows: rows)
+    }
+
+    /// Flagging marks the visible (latest) message of each conversation, like Fastmail's web
+    /// client. Unflagging clears every flagged message in the conversation, so a flag on an older
+    /// message can't get stuck.
+    func setFlag(_ flag: Bool, rows: [EmailSummary]? = nil) {
+        let rows = targets(rows)
+        guard !rows.isEmpty else { return }
+        let threads = flag ? Set<String>() : Set(rows.map(\.threadId))
+        let visible = Set(MailMutation.keyword(rows, "$flagged", on: flag).map(\.emailId))
+        setKeyword("$flagged", flag, ids: visible, threads: threads)
+        guard let client, !isDemo else { return }   // demo mode: no server, the change is local
         let gen = generation
-        let flag = !rows.allSatisfy(\.isFlagged)
-        let plan = MailMutation.keyword(rows, "$flagged", on: flag)
-        let ids = Set(plan.map(\.emailId))
-        setKeyword("$flagged", flag, ids: ids, threads: [])
         Task {
             do {
+                let plan = flag ? MailMutation.keyword(rows, "$flagged", on: true)
+                                : MailMutation.keyword(try await client.summaries(inThreads: Array(threads)), "$flagged", on: false)
+                guard !plan.isEmpty else { return }
                 let outcome = try await client.updateEmails(MailMutation.patches(plan))
                 guard isLive(gen) else { return }
                 let failed = Set(outcome.failed.keys)
@@ -288,7 +305,26 @@ extension MailStore {
                 }
             } catch {
                 guard isLive(gen) else { return }
-                setKeyword("$flagged", !flag, ids: ids, threads: [])
+                setKeyword("$flagged", !flag, ids: visible, threads: threads)
+                report(error)
+            }
+        }
+    }
+
+    /// The flag button on one message in the reader.
+    func setFlag(_ flag: Bool, emailId: String) {
+        setKeyword("$flagged", flag, ids: [emailId], threads: [])
+        guard let client, !isDemo else { return }
+        let gen = generation
+        Task {
+            do {
+                let outcome = try await client.updateEmails([emailId: MailMutation.encode(["keywords/$flagged": flag])])
+                guard isLive(gen), !outcome.failed.isEmpty else { return }
+                setKeyword("$flagged", !flag, ids: [emailId], threads: [])
+                showToast("Couldn’t change the flag.", undo: nil)
+            } catch {
+                guard isLive(gen) else { return }
+                setKeyword("$flagged", !flag, ids: [emailId], threads: [])
                 report(error)
             }
         }

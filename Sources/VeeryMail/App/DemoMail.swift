@@ -31,6 +31,11 @@ enum DemoMail {
             box("f3", "Northfield Community Orchestra Board"),
             box("f4", "Newsletters", unread: 12),
             box("f5", "Family"),
+            box("f6", "_Order Receipts"),
+            box("f7", "1522 Euston Dr"),
+            box("f8", "66 Summit Ridge"),
+            // Fastmail's Scheduled folder: hidden in the sidebar while empty.
+            box("scheduled", "Scheduled", role: "scheduled"),
         ]
 
         // id, thread, from, subject, preview, hours ago, unread, flagged, attachment

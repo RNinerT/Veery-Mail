@@ -81,13 +81,21 @@ struct WorkspaceView: View {
         }
     }
 
-    /// Compose, then the actions for the open conversation (or every selected row). Snooze,
+    /// Compose (on the left), then the actions for the open conversation (or every selected row). Snooze,
     /// Flag, Reply All and the rest stay in the Message menu, the right-click menu and on keys.
     @ToolbarContentBuilder
     private var mailToolbar: some ToolbarContent {
-        ToolbarItem(placement: .primaryAction) {
-            Button { store.compose() } label: { Label("New Message", systemImage: "square.and.pencil") }
-                .help("New Message (⌘N)")
+        // Compose sits on its own on the left, apart from the buttons that act on the open message.
+        ToolbarItem(placement: .navigation) {
+            Button { store.compose() } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "square.and.pencil")
+                    Text("Compose")
+                }
+                .padding(.horizontal, 4)
+            }
+            .help("New Message (⌘N)")
+            .accessibilityLabel("Compose")
         }
         ToolbarItemGroup(placement: .primaryAction) {
             let none = store.selection.isEmpty
@@ -437,7 +445,8 @@ struct SidebarView: View {
     var body: some View {
         let tree = MailboxTree(store.mailboxes)
         let pinned = Set(Self.favoriteRoles + Self.systemRoles)
-        let folders = tree.children(of: nil).filter { !pinned.contains($0.role ?? "") }
+        // Fastmail's Scheduled folder (and similar) only shows while it holds something.
+        let folders = tree.children(of: nil).filter { !pinned.contains($0.role ?? "") && !$0.hiddenWhenEmpty }
         let peak = max(folders.map { tree.descendantUnread(of: $0.id) + MailboxTree.badgeCount($0) }.max() ?? 0, 1)
         ScrollView {
             VStack(alignment: .leading, spacing: 1) {
@@ -537,7 +546,7 @@ struct MailboxTree {
 
     init(_ mailboxes: [Mailbox]) {
         byParent = Dictionary(grouping: mailboxes, by: { $0.parentId ?? "" }).mapValues { list in
-            list.sorted { ($0.roleRank, $0.sortOrder, $0.name.lowercased()) < ($1.roleRank, $1.sortOrder, $1.name.lowercased()) }
+            list.sorted(by: Mailbox.displayOrder)
         }
     }
 

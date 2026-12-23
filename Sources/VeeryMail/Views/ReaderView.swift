@@ -420,7 +420,12 @@ struct MessageSection: View {
                 }
                 Spacer(minLength: Theme.Space.s)
                 if email.isFlagged {
-                    Image(systemName: "flag.fill").foregroundStyle(palette.accent).accessibilityLabel("Flagged")
+                    Button { store.setFlag(false, emailId: email.id) } label: {
+                        Image(systemName: "flag.fill").foregroundStyle(Theme.flag)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Flagged. Click to unflag.")
+                    .accessibilityLabel("Unflag")
                 }
                 if isExpanded && UnsubscribePolicy.option(for: email) != .none {
                     Button("Unsubscribe…") {

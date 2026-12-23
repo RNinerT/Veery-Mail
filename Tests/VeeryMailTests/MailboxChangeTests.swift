@@ -369,3 +369,27 @@ final class PendingKeywordsTests: XCTestCase {
         XCTAssertTrue(pending.isEmpty)
     }
 }
+
+final class FolderOrderTests: XCTestCase {
+    private func box(_ name: String, role: String? = nil, total: Int = 3) -> Mailbox {
+        Mailbox(id: name, name: name, parentId: nil, role: role, sortOrder: 0,
+                totalEmails: total, unreadEmails: 0, totalThreads: total, unreadThreads: 0)
+    }
+
+    /// Scheduled sorts with the other folders, "_" comes before numbers, numbers sort by value.
+    func testFoldersAreAlphabeticalWithUnderscoreFirst() {
+        let boxes = [box("Chevy"), box("Scheduled", role: "scheduled"), box("1522 Euston Dr"),
+                     box("airbnb"), box("_Order Receipts"), box("66 Summit Ridge"), box("Inbox", role: "inbox"),
+                     box("Trash", role: "trash"), box("Bo Dog")]
+        XCTAssertEqual(boxes.sorted(by: Mailbox.displayOrder).map(\.name),
+                       ["Inbox", "Trash", "_Order Receipts", "66 Summit Ridge", "1522 Euston Dr",
+                        "airbnb", "Bo Dog", "Chevy", "Scheduled"])
+    }
+
+    func testOnlyEmptyExtraSystemFoldersHide() {
+        XCTAssertTrue(box("Scheduled", role: "scheduled", total: 0).hiddenWhenEmpty)
+        XCTAssertFalse(box("Scheduled", role: "scheduled", total: 2).hiddenWhenEmpty)
+        XCTAssertFalse(box("Trash", role: "trash", total: 0).hiddenWhenEmpty)
+        XCTAssertFalse(box("Empty folder", total: 0).hiddenWhenEmpty)
+    }
+}

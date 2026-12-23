@@ -550,6 +550,8 @@ struct RowContextMenu: View {
         Divider()
         let anyUnread = rows.contains { $0.isUnread }
         Button(anyUnread ? "Mark as Read" : "Mark as Unread") { store.setRead(anyUnread, rows: rows) }
+        let allFlagged = rows.allSatisfy { store.isFlagged($0) }
+        Button(allFlagged ? "Unflag" : "Flag") { store.setFlag(!allFlagged, rows: rows) }
         Menu("Snooze") {
             ForEach(SnoozePresets.options(), id: \.name) { option in
                 Button(option.name) { store.snooze(until: option.date, rows: rows) }
