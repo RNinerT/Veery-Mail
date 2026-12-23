@@ -35,6 +35,9 @@ jobs:
           ./keys type "Line two"; sleep 1; shot 6-after-cmd-delete
           # Pasting formatted text still takes the message's own style.
           ./pasteboard; ./keys cmd-v; sleep 2; shot 7-pasted
+          # A long line wraps at the window's edge instead of running off the sides.
+          ./keys return; ./keys type "My replacement hub arrived on Dec 22. Do I need to return the broken unit, or will someone pick it up? Thanks for checking on this for me."
+          sleep 1; shot 7b-long-line
           # Dark mode: the reader is dim by default.
           pkill -9 VeeryMail || true; sleep 2
           "$BIN" -demo YES -appearance dark > app-dark.log 2>&1 &

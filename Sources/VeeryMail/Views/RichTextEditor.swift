@@ -219,15 +219,23 @@ struct RichTextEditor: NSViewRepresentable {
     var onFileDragTargeted: (Bool) -> Void = { _ in }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSScrollView()
+        // Apple's recipe for a text view in a scroll view: start the text at the scroll view's
+        // content size, so resizing keeps the two the same width and lines wrap at the window's
+        // edge. (Starting it at a fixed width left it that much wider than the window: lines ran
+        // off the right and typing scrolled the text sideways.) AttachingTextView also re-fits
+        // itself on every resize.
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
         scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = false
         scroll.borderType = .noBorder
-        let tv = AttachingTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
-        tv.minSize = NSSize(width: 0, height: 0)
+        let size = scroll.contentSize
+        let tv = AttachingTextView(frame: NSRect(origin: .zero, size: size))
+        tv.minSize = NSSize(width: 0, height: size.height)
         tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         tv.isVerticallyResizable = true
         tv.isHorizontallyResizable = false
         tv.autoresizingMask = [.width]
+        tv.textContainer?.containerSize = NSSize(width: size.width, height: CGFloat.greatestFiniteMagnitude)
         tv.textContainer?.widthTracksTextView = true
         scroll.documentView = tv
         tv.onFileDrop = onFileDrop
@@ -357,6 +365,28 @@ final class AttachingTextView: NSTextView {
     var onFileDragTargeted: (Bool) -> Void = { _ in }
 
     private static let fileOptions: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+
+    /// Keep the text exactly as wide as the visible area, so lines wrap at the window's edge and
+    /// the text never scrolls sideways, and at least as tall, so a click or a file drop anywhere
+    /// in the body lands in the text.
+    override func resize(withOldSuperviewSize oldSize: NSSize) {
+        super.resize(withOldSuperviewSize: oldSize)
+        fitToClipView()
+    }
+
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        fitToClipView()
+    }
+
+    private func fitToClipView() {
+        guard let clip = superview as? NSClipView else { return }
+        let visible = clip.bounds.size
+        if minSize.height != visible.height { minSize = NSSize(width: 0, height: visible.height) }
+        if frame.width != visible.width { setFrameSize(NSSize(width: visible.width, height: frame.height)) }
+        // Height: the text's own height, but never less than the visible area.
+        sizeToFit()
+    }
 
     private static let webArchive = NSPasteboard.PasteboardType("Apple Web Archive pasteboard type")
     private static let flatRTFD = NSPasteboard.PasteboardType("NeXT RTFD pasteboard type")
