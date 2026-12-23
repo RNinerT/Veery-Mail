@@ -22,6 +22,14 @@ struct ComposeWindow: View {
         .background(WindowAccessor { w in
             window = w
             w.setFrameAutosaveName("VeeryMail.Compose")
+            // Unsent messages come back from Veery Mail's own saved drafts, so macOS shouldn't
+            // restore compose windows itself: after a force quit it brought back empty ones.
+            w.isRestorable = false
+            // A window with no message behind it (one macOS restored anyway) closes itself.
+            // onAppear above runs before the window is known, so check again here.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                if store.composeDrafts[id] == nil { w.close() }
+            }
         })
         .onChange(of: store.composeDrafts[id] == nil) { _, gone in if gone { window?.close() } }
     }
