@@ -847,6 +847,9 @@ private struct ForwardedPreview: View {
     let client: JMAPClient?
     @State private var expanded = true
     @State private var webHeight: CGFloat = 120
+    /// The HTML couldn't be shown safely here (the remote-content blocker isn't available);
+    /// it's still sent as HTML.
+    @State private var htmlUnavailable = false
     private let allowRemote = UserDefaults.standard.bool(forKey: "loadRemoteContent")
 
     var body: some View {
@@ -879,9 +882,10 @@ private struct ForwardedPreview: View {
                                     .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                             }
                         }
-                        if let html = original.html {
+                        if let html = original.html, !htmlUnavailable {
                             MessageWebView(html: html, allowRemote: allowRemote, blend: false, palette: .page,
-                                           inlineParts: inlineParts, client: client, height: $webHeight)
+                                           inlineParts: inlineParts, client: client, height: $webHeight,
+                                           onUnsafe: { htmlUnavailable = true })
                                 .frame(height: webHeight)
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.rim))
@@ -890,6 +894,10 @@ private struct ForwardedPreview: View {
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         } else {
+                            if htmlUnavailable {
+                                Text("Showing plain text here; the original formatting is still sent.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
                             Text(original.text).font(.callout).textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }

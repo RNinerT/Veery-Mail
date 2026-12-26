@@ -63,7 +63,8 @@ jobs:
           ./click 420 290; sleep 2; shot 9-veery-light
           # Forwarding the HTML newsletter (The Long Shelf, third row) keeps its formatting.
           pkill -9 VeeryMail || true; sleep 2
-          "$BIN" -demo YES -appearance light > app-forward.log 2>&1 &
+          # Remote content allowed: this runner can't build the image blocker, which hides all HTML.
+          "$BIN" -demo YES -appearance light -loadRemoteContent YES > app-forward.log 2>&1 &
           sleep 10
           ./click 420 358; sleep 3; shot 10a-newsletter-reader
           ./keys type f; sleep 4; shot 10-forward-html
