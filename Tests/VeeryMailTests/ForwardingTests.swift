@@ -18,7 +18,7 @@ final class ForwardingTests: XCTestCase {
         XCTAssertFalse(f.lowercased().contains("<body"))
         XCTAssertFalse(f.contains("<title>"))
         XCTAssertTrue(f.contains("<style>.btn{color:red}</style>"))
-        XCTAssertTrue(f.contains(#"<div style="margin:0" bgcolor="#fff">"#))
+        XCTAssertTrue(f.contains(##"<div style="margin:0" bgcolor="#fff">"##))
         XCTAssertTrue(f.contains(#"<td class="btn">Hi</td>"#))
         XCTAssertTrue(f.hasSuffix("</div>"))
     }
