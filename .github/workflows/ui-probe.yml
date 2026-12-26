@@ -65,7 +65,9 @@ jobs:
           pkill -9 VeeryMail || true; sleep 2
           "$BIN" -demo YES -appearance light > app-forward.log 2>&1 &
           sleep 10
-          ./click 420 358; sleep 2; ./keys type f; sleep 4; shot 10-forward-html
+          ./click 420 358; sleep 3; shot 10a-newsletter-reader
+          ./keys type f; sleep 4; shot 10-forward-html
+          sleep 6; shot 10b-forward-html-later
       - uses: actions/upload-artifact@v4
         if: always()
         with:

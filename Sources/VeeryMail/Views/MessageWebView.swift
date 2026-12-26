@@ -115,6 +115,22 @@ struct MessageWebView: NSViewRepresentable {
             }
         }
 
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            NSLog("Veery Mail: message view failed to load: %@", error.localizedDescription)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            NSLog("Veery Mail: message view failed to start loading: %@", error.localizedDescription)
+        }
+
+        /// If the page's process goes away (memory pressure, a crash), load the message again
+        /// instead of leaving a blank box.
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            NSLog("Veery Mail: message view process ended; reloading")
+            loadedKey = nil
+            webView.reload()
+        }
+
         private func measure(_ webView: WKWebView) {
             // App-initiated scripts still run with page JavaScript disabled.
             let js = "[document.documentElement.scrollWidth, Math.max(document.body.scrollHeight, document.documentElement.scrollHeight)]"
