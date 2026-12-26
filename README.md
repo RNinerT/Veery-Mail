@@ -135,7 +135,7 @@ larger:5M smaller:100K is:answered bcc:me@example.com in:anywhere
 - **Autocomplete** from your Fastmail contacts (JMAP Contacts) and people you've exchanged mail with.
 - **Undo Send** (5–30 seconds). Each message has its own countdown, so sending two messages close together keeps both undoable. Messages wait in an on-disk outbox, so quitting or crashing never loses one: at the next launch it is held for you to send or edit, and a send that was in progress is checked against your Sent mailbox before anything is sent again (no duplicates).
 - **Send Later**: Fastmail's scheduled send, using JMAP `HOLDUNTIL`.
-- Multiple sending identities. Forwards include the original attachments without downloading them again. Handles `mailto:` links.
+- Multiple sending identities. Forwards keep the original message's formatting: it goes out as HTML below your text, with its inline images, and the compose window shows it as the recipient will see it. They include the original attachments without downloading them again. Handles `mailto:` links.
 
 **Optional AI** (off by default; Settings → AI)
 - Summarize a conversation (⌥⌘Y), draft a reply from a short instruction, or rewrite selected text (shorter, friendlier, more formal, fix grammar).

@@ -124,15 +124,10 @@ extension MailStore {
         guard let original = email ?? thread.last else { return }
         var d = ComposeDraft(identityId: defaultIdentity?.id)
         d.subject = Self.prefixed("Fwd:", original.subject)
-        let header = """
-        ---------- Forwarded message ----------
-        From: \(original.from?.map(\.formatted).joined(separator: ", ") ?? "")
-        Date: \(original.receivedAt.formatted(date: .abbreviated, time: .shortened))
-        Subject: \(original.subject ?? "")
-        To: \(original.to?.map(\.formatted).joined(separator: ", ") ?? "")
-        """
         d.signatureBlock = Signatures.block(for: d.identityId, reply: true)
-        d.body = "\n\n" + (d.signatureBlock.map { $0 + "\n\n" } ?? "") + "\(header)\n\n\(original.plainTextFallback)"
+        d.body = "\n\n" + (d.signatureBlock ?? "")
+        // The original stays out of the editor and is added, HTML intact, when saving or sending.
+        d.forwarded = ForwardedOriginal(original, dateText: original.receivedAt.formatted(date: .abbreviated, time: .shortened))
         d.replyingToEmailId = original.id
         d.threadId = original.threadId
         d.isForward = true

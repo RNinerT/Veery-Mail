@@ -538,8 +538,12 @@ public final class JMAPClient: @unchecked Sendable {
         if let irt = m.inReplyTo { email["inReplyTo"] = [irt] }
         if !m.references.isEmpty { email["references"] = m.references }
         if !m.attachments.isEmpty {
-            email["attachments"] = m.attachments.map {
-                ["blobId": $0.blobId, "type": $0.type, "name": $0.name, "disposition": "attachment"]
+            // Inline images (with a cid) go next to the HTML, so the server builds multipart/related.
+            email["attachments"] = m.attachments.map { a -> [String: Any] in
+                var part: [String: Any] = ["blobId": a.blobId, "type": a.type, "name": a.name,
+                                           "disposition": a.cid == nil ? "attachment" : "inline"]
+                if let cid = a.cid { part["cid"] = cid }
+                return part
             }
         }
         return email
@@ -1078,9 +1082,11 @@ public struct OutgoingAttachment: Codable, Hashable, Sendable, Identifiable {
     public let name: String
     public let type: String
     public let size: Int
+    /// Set for an image shown inside the HTML (cid: link); it's sent inline, not as a file.
+    public var cid: String?
 
-    public init(blobId: String, name: String, type: String, size: Int) {
-        self.blobId = blobId; self.name = name; self.type = type; self.size = size
+    public init(blobId: String, name: String, type: String, size: Int, cid: String? = nil) {
+        self.blobId = blobId; self.name = name; self.type = type; self.size = size; self.cid = cid
     }
 }
 

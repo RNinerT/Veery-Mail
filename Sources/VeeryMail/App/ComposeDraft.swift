@@ -24,6 +24,9 @@ struct ComposeDraft: Identifiable, Codable, Equatable {
     var isForward = false
     var attachments: [OutgoingAttachment] = []
     var forwardedAttachments: [OutgoingAttachment] = []
+    /// The message being forwarded. It isn't in the editor: it's added below the user's text
+    /// when the draft is saved or sent, with its HTML unchanged.
+    var forwarded: ForwardedOriginal?
     var savedDraftId: String?
     /// The signature block currently in the body, so switching identity can swap it.
     var signatureBlock: String?
@@ -32,14 +35,25 @@ struct ComposeDraft: Identifiable, Codable, Equatable {
         self.identityId = identityId
     }
 
-    var allAttachments: [OutgoingAttachment] { forwardedAttachments + attachments }
+    var allAttachments: [OutgoingAttachment] { forwardedAttachments + attachments + (forwarded?.inlineImages ?? []) }
+
+    /// The plain-text part as sent: the editor's text plus any forwarded message.
+    var outgoingBody: String { forwarded?.plainBody(userText: body) ?? body }
+
+    /// The HTML part as sent. A forwarded message with HTML always goes out as HTML, even when
+    /// the user writes in plain text, so its formatting survives.
+    var outgoingHTML: String? {
+        guard let forwarded else { return htmlBody }
+        guard htmlBody != nil || forwarded.html != nil else { return nil }
+        return forwarded.htmlBody(userHTML: htmlBody, userText: body)
+    }
 
     var isEmpty: Bool { snapshot.isBlank }
 
     /// Exactly what a saved draft contains; compared to decide whether a save is needed.
     var snapshot: DraftSnapshot {
-        DraftSnapshot(identityId: identityId, to: to, cc: cc, bcc: bcc, subject: subject, body: body,
-                      htmlBody: htmlBody, attachments: allAttachments, inReplyTo: inReplyTo,
+        DraftSnapshot(identityId: identityId, to: to, cc: cc, bcc: bcc, subject: subject, body: outgoingBody,
+                      htmlBody: outgoingHTML, attachments: allAttachments, inReplyTo: inReplyTo,
                       references: references, replyingToEmailId: replyingToEmailId, isForward: isForward)
     }
 
@@ -74,8 +88,8 @@ struct ComposeDraft: Identifiable, Codable, Equatable {
             cc: EmailAddress.parseList(cc),
             bcc: EmailAddress.parseList(bcc),
             subject: subject,
-            body: body,
-            htmlBody: htmlBody,
+            body: outgoingBody,
+            htmlBody: outgoingHTML,
             inReplyTo: inReplyTo,
             references: references,
             attachments: allAttachments,

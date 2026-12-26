@@ -94,6 +94,10 @@ struct ComposeView: View {
                            onFileDrop: { attach($0) },
                            onFileDragTargeted: { bodyDropTargeted = $0 })
                 .overlay { if bodyDropTargeted { dropOverlay } }
+            if let forwarded = draft.wrappedValue.forwarded {
+                Divider()
+                ForwardedPreview(original: forwarded, client: store.client)
+            }
             Divider()
             attachmentTray
             Divider()
@@ -340,7 +344,8 @@ struct ComposeView: View {
     /// Always visible: drop files here (or anywhere on the message) to attach them. Attached
     /// files appear here as removable chips.
     private var attachmentTray: some View {
-        let files = draft.wrappedValue.allAttachments
+        // Inline images of a forwarded message are part of its preview, not files.
+        let files = draft.wrappedValue.forwardedAttachments + draft.wrappedValue.attachments
         let active = trayDropTargeted || bodyDropTargeted
         return HStack(spacing: 8) {
             if files.isEmpty && uploading == 0 {
@@ -832,5 +837,74 @@ final class WindowCloseProxy: NSObject, NSWindowDelegate {
 
     override func forwardingTarget(for aSelector: Selector!) -> Any? {
         original?.responds(to: aSelector) == true ? original : super.forwardingTarget(for: aSelector)
+    }
+}
+
+/// The message being forwarded, shown below the editor as the recipient will see it.
+/// It isn't editable: it's sent unchanged, HTML and inline images included.
+private struct ForwardedPreview: View {
+    let original: ForwardedOriginal
+    let client: JMAPClient?
+    @State private var expanded = true
+    @State private var webHeight: CGFloat = 120
+    private let allowRemote = UserDefaults.standard.bool(forKey: "loadRemoteContent")
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { expanded.toggle() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right")
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                        .font(.caption.weight(.semibold))
+                        .accessibilityHidden(true)
+                    Text("Forwarded message").font(.callout.weight(.semibold))
+                    if let from = original.headers.first(where: { $0.label == "From" })?.value {
+                        Text(from).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 14).padding(.vertical, 7)
+            .accessibilityLabel(expanded ? "Forwarded message, shown" : "Forwarded message, hidden")
+            .accessibilityHint("Sent below your text with its original formatting")
+
+            if expanded {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(original.headers, id: \.self) { line in
+                                (Text("\(line.label): ").bold() + Text(line.value))
+                                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                            }
+                        }
+                        if let html = original.html {
+                            MessageWebView(html: html, allowRemote: allowRemote, blend: false, palette: .page,
+                                           inlineParts: inlineParts, client: client, height: $webHeight)
+                                .frame(height: webHeight)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.rim))
+                            if !allowRemote && HTMLHeuristics.hasRemoteContent(html.lowercased()) {
+                                Text("Images from the web are hidden here but will show for the recipient.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        } else {
+                            Text(original.text).font(.callout).textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .padding(.horizontal, 14).padding(.bottom, 10)
+                }
+                .frame(height: 220)
+            }
+        }
+        .background(Theme.canvas)
+    }
+
+    private var inlineParts: [String: (blobId: String, type: String)] {
+        var out: [String: (blobId: String, type: String)] = [:]
+        for image in original.inlineImages { if let cid = image.cid { out[cid] = (image.blobId, image.type) } }
+        return out
     }
 }
