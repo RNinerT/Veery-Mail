@@ -170,10 +170,11 @@ extension MailStore {
             d.bcc = detail.bcc?.map(\.fieldText).joined(separator: ", ") ?? ""
             d.showCc = !d.cc.isEmpty || !d.bcc.isEmpty
             d.subject = detail.subject ?? ""
-            d.body = detail.plainTextFallback
+            Self.restoreBody(of: &d, from: detail)
             d.inReplyTo = detail.inReplyTo?.first
             d.references = detail.references ?? []
             d.savedDraftId = detail.id
+            if d.forwarded != nil { d.isForward = true }
             d.forwardedAttachments = detail.visibleAttachments.compactMap { p in
                 p.blobId.map { OutgoingAttachment(blobId: $0, name: p.name ?? "attachment", type: p.type, size: p.size ?? 0) }
             }
@@ -181,6 +182,30 @@ extension MailStore {
             draftSavers[d.id] = makeSaver(existingDraftId: detail.id, snapshot: d.snapshot)
             present(d)
         }
+    }
+
+    /// Puts a saved draft's text back in the editor with its formatting. A forward written in
+    /// Veery Mail gets its original message back below the editor; other drafts' HTML (from
+    /// another app) can't be read back, so they open as plain text.
+    static func restoreBody(of d: inout ComposeDraft, from detail: EmailDetail) {
+        let text = detail.plainText.isEmpty ? detail.plainTextFallback : detail.plainText
+        let inline = (detail.attachments ?? []).compactMap { part -> OutgoingAttachment? in
+            guard let cid = part.cid, let blob = part.blobId else { return nil }
+            return OutgoingAttachment(blobId: blob, name: part.name ?? "image", type: part.type, size: part.size ?? 0,
+                                      cid: cid.trimmingCharacters(in: CharacterSet(charactersIn: "<>")))
+        }
+        var userText = text
+        var userHTML = detail.html
+        if let split = ForwardedOriginal.split(text: text, html: detail.html, inlineImages: inline) {
+            d.forwarded = split.original
+            userText = split.userText
+            userHTML = split.userHTML
+        }
+        d.body = userText
+        guard let userHTML,
+              let attributed = DraftHTML.attributedString(from: userHTML, baseSize: RichTextController.baseSize) else { return }
+        d.bodyRTF = attributed.rtf(from: NSRange(location: 0, length: attributed.length), documentAttributes: [:])
+        d.htmlBody = userHTML
     }
 
     static func prefixed(_ prefix: String, _ subject: String?) -> String {

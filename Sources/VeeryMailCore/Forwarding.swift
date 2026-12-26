@@ -44,7 +44,56 @@ public struct ForwardedOriginal: Codable, Equatable, Hashable, Sendable {
         let header = "<div style=\"font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:13px;color:#555\">"
             + "\(Self.separator)<br>\(rows)</div><br>"
         let original = html ?? "<div style=\"white-space:pre-wrap\">\(text.htmlEscaped)</div>"
-        return "\(mine)<br><div class=\"veery-forwarded\">\(header)\(original)</div>"
+        return "\(mine)\(Self.htmlMarker)\(header)\(original)</div>"
+    }
+
+    /// Where the forwarded part starts in the HTML Veery Mail sends and saves.
+    static let htmlMarker = "<br><div class=\"veery-forwarded\">"
+
+    /// A saved forward split back into what the user wrote and the forwarded message, so a draft
+    /// reopened from Drafts shows the original below the editor again. Nil when the draft isn't
+    /// a forward written by Veery Mail.
+    public struct Split: Equatable {
+        public var userText: String
+        public var userHTML: String?
+        public var original: ForwardedOriginal
+    }
+
+    public static func split(text: String, html: String?, inlineImages: [OutgoingAttachment] = []) -> Split? {
+        // Plain-text part: "<user text>\n\n<separator>\n<header lines>\n\n<original text>".
+        guard let sep = text.range(of: "\n\n\(separator)\n", options: .backwards) else { return nil }
+        let userText = String(text[..<sep.lowerBound])
+        let rest = text[sep.upperBound...]
+        let headerEnd = rest.range(of: "\n\n")
+        let headerBlock = headerEnd.map { rest[..<$0.lowerBound] } ?? rest
+        let originalText = headerEnd.map { String(rest[$0.upperBound...]) } ?? ""
+        let headers = headerBlock.split(separator: "\n").compactMap { line -> Line? in
+            guard let colon = line.range(of: ": ") else { return nil }
+            return Line(String(line[..<colon.lowerBound]), String(line[colon.upperBound...]))
+        }
+
+        // HTML part: "<user html><marker><header div><br><original html></div>".
+        var userHTML: String?
+        var originalHTML: String?
+        if let html, let marker = html.range(of: htmlMarker, options: .backwards) {
+            userHTML = String(html[..<marker.lowerBound])
+            var body = html[marker.upperBound...]
+            if let headerClose = body.range(of: "</div><br>") { body = body[headerClose.upperBound...] }
+            if body.hasSuffix("</div>") { body = body.dropLast("</div>".count) }
+            let candidate = String(body)
+            // A plain-text original was sent as escaped text; that isn't HTML to keep.
+            let asText = "<div style=\"white-space:pre-wrap\">\(originalText.htmlEscaped)</div>"
+            originalHTML = candidate == asText || candidate.isEmpty ? nil : candidate
+            // The user wrote in plain text: their part was escaped text, not formatting.
+            if userHTML == "<div style=\"white-space:pre-wrap\">\(userText.htmlEscaped)</div>" { userHTML = nil }
+        }
+        let shown = inlineImages.filter { a in
+            guard let cid = a.cid else { return false }
+            return originalHTML?.range(of: "cid:\(cid)", options: .caseInsensitive) != nil
+        }
+        return Split(userText: userText, userHTML: userHTML,
+                     original: ForwardedOriginal(headers: headers, html: originalHTML, text: originalText,
+                                                 inlineImages: shown))
     }
 
     /// Turns a full HTML document into a fragment that can sit inside another message:

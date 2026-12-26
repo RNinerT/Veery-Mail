@@ -294,7 +294,8 @@ enum HTMLExporter {
     static func html(from text: NSAttributedString, always: Bool = false) -> String? {
         guard text.length > 0, always || hasFormatting(text) else { return nil }
         guard !text.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        var out = "<div style=\"font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5\">"
+        // DraftHTML reads this format back when a draft is reopened; keep the two in step.
+        var out = DraftHTML.wrapperStart
         let ns = text.string as NSString
         var location = 0
         while location < ns.length {
@@ -302,7 +303,7 @@ enum HTMLExporter {
             let para = text.attributedSubstring(from: paraRange)
             let style = para.length > 0 ? para.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle : nil
             let quoted = (style?.headIndent ?? 0) > 0
-            out += quoted ? "<blockquote style=\"margin:0 0 0 12px;padding-left:10px;border-left:3px solid #ccc;color:#555\">" : "<div>"
+            out += quoted ? DraftHTML.quoteStart : "<div>"
             var lineHTML = ""
             para.enumerateAttributes(in: NSRange(location: 0, length: para.length)) { attrs, range, _ in
                 var piece = escape((para.string as NSString).substring(with: range).replacingOccurrences(of: "\n", with: ""))
